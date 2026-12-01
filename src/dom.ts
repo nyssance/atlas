@@ -154,13 +154,57 @@ export function createAtlas(
     // Atlas owns dragging; real primary input remains available to content.
     watchDrag: false,
   });
-  const blocked = () =>
-    suspended ||
-    root.closest("[inert]") !== null ||
-    !!options.blocked?.() ||
-    !!root.ownerDocument.querySelector(
-      '[role="dialog"][data-open], [role="dialog"][data-state="open"], [role="alertdialog"][data-open], [role="alertdialog"][data-state="open"], dialog[open]',
+  // Input belongs to whatever the browser would deliver it to. An element of another tree on top of
+  // the viewport receives it instead, whatever its role: a modal's backdrop, a popup, a host panel.
+  const foreignAt = (x: number, y: number) => {
+    const bounds = root.getBoundingClientRect();
+    if (
+      x < bounds.left ||
+      x > bounds.right ||
+      y < bounds.top ||
+      y > bounds.bottom
+    )
+      return false;
+    // A document without layout (a test DOM) has no hit testing; nothing is on top there.
+    const top = root.ownerDocument.elementFromPoint?.(x, y) ?? null;
+    return top !== null && !root.contains(top);
+  };
+  let pointer: { x: number; y: number } | null = null;
+  const follow = (event: PointerEvent) => {
+    pointer = { x: event.clientX, y: event.clientY };
+  };
+  const unfollow = (event: PointerEvent) => {
+    if (event.relatedTarget === null) pointer = null;
+  };
+  // Covered: the viewport's center is under another tree, and so is the pointer when it is over the
+  // viewport. A small layer under the pointer alone (a toast, a popup) does not take the canvas over.
+  const covered = () => {
+    const bounds = root.getBoundingClientRect();
+    if (
+      !foreignAt(
+        bounds.left + bounds.width / 2,
+        bounds.top + bounds.height / 2,
+      )
+    )
+      return false;
+    return (
+      pointer === null ||
+      pointer.x < bounds.left ||
+      pointer.x > bounds.right ||
+      pointer.y < bounds.top ||
+      pointer.y > bounds.bottom ||
+      foreignAt(pointer.x, pointer.y)
     );
+  };
+  // Halting ends a revealed navigation; a covered viewport keeps it and only withholds input.
+  const halted = () =>
+    suspended || root.closest("[inert]") !== null || !!options.blocked?.();
+  const blocked = () => halted() || covered();
+  window.addEventListener("pointermove", follow, {
+    capture: true,
+    passive: true,
+  });
+  window.addEventListener("pointerout", unfollow, true);
   let input = attachInput(
     api,
     blocked,
@@ -171,7 +215,8 @@ export function createAtlas(
     root,
     api,
     () => options,
-    blocked,
+    halted,
+    foreignAt,
     (peeking) => options.onNavigationChange?.(peeking),
   );
   const idsAt = (index: number) =>
@@ -304,13 +349,12 @@ export function createAtlas(
   };
   root.addEventListener("keydown", keydown);
   const observer = new MutationObserver(() => {
-    if (blocked()) input.cancel();
+    if (halted()) input.cancel();
   });
   observer.observe(root.ownerDocument.body, {
     subtree: true,
-    childList: true,
     attributes: true,
-    attributeFilter: ["inert", "data-open", "data-state", "open"],
+    attributeFilter: ["inert"],
   });
   if (options.initialRegion) goTo(options.initialRegion, { instant: true });
   else publish();
@@ -450,6 +494,8 @@ export function createAtlas(
       observer.disconnect();
       footerObserver.disconnect();
       hover.dispose();
+      window.removeEventListener("pointermove", follow, true);
+      window.removeEventListener("pointerout", unfollow, true);
       root.removeEventListener("keydown", keydown);
       input.dispose();
       api.destroy();

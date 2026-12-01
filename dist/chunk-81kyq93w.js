@@ -286,7 +286,7 @@ function attachPagination(controller, options, onLayout = () => {}) {
 
 // src/hover.ts
 import { animate } from "motion";
-function attachHoverNavigation(root, api, options, blocked, onChange) {
+function attachHoverNavigation(root, api, options, blocked, foreignAt, onChange) {
   const navigation = root.querySelector("[data-atlas-navigation]");
   const surface = navigation?.querySelector("[data-atlas-navigation-surface]");
   if (!navigation || !surface)
@@ -299,6 +299,7 @@ function attachHoverNavigation(root, api, options, blocked, onChange) {
   let floating = false;
   let disposed = false;
   let pointerX = null;
+  let pointerY = 0;
   let triggerHovered = false;
   let triggerReady = false;
   let blockedUntilLeave = false;
@@ -312,9 +313,12 @@ function attachHoverNavigation(root, api, options, blocked, onChange) {
     timer = undefined;
     triggerReady = false;
   };
-  const popup = () => {
-    const selector = "[data-popup-open], [aria-haspopup][aria-expanded='true']";
-    return surface.matches(selector) || surface.querySelector(selector) !== null;
+  const popup = () => surface.hasAttribute("data-popup-open") || surface.querySelector("[aria-haspopup][aria-expanded='true']") !== null;
+  const obscured = () => {
+    if (pointerX !== null)
+      return foreignAt(pointerX, pointerY);
+    const bounds = surface.getBoundingClientRect();
+    return foreignAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
   };
   const eligible = () => options().navigationPinned === false && options().hoverNavigation !== false && !blocked() && !api.internalEngine().slideRegistry[api.selectedScrollSnap()]?.some((index) => {
     const region = api.slideNodes()[index];
@@ -393,6 +397,8 @@ function attachHoverNavigation(root, api, options, blocked, onChange) {
       reset();
       return;
     }
+    if (!triggerHovered && !triggerReady && obscured())
+      return;
     const bounds = root.getBoundingClientRect();
     const rtl = getComputedStyle(root).direction === "rtl";
     const x = pointerX === null ? null : rtl ? bounds.right - pointerX : pointerX - bounds.left;
@@ -413,6 +419,7 @@ function attachHoverNavigation(root, api, options, blocked, onChange) {
     if (event.pointerType !== "mouse")
       return;
     pointerX = event.clientX;
+    pointerY = event.clientY;
     const target = event.target instanceof Element ? event.target.closest("[data-atlas-navigation-trigger]") : null;
     const hovered = !!target && (root.contains(target) || [navigation.id, surface.id].some((id) => !!id && target.getAttribute("aria-controls") === id));
     if (triggerHovered !== hovered) {
@@ -445,13 +452,24 @@ function attachHoverNavigation(root, api, options, blocked, onChange) {
     captures.delete(event.pointerId);
     evaluate();
   };
+  const held = new WeakSet;
+  const hold = (event) => {
+    if (!visible)
+      return;
+    if (event instanceof PointerEvent ? foreignAt(event.clientX, event.clientY) : obscured())
+      held.add(event);
+  };
   const key = (event) => {
+    if (held.has(event))
+      return;
     if (event.key === "Escape" && !popup()) {
       blockedUntilLeave = true;
       setVisible(false);
     }
   };
   const dismiss = (event) => {
+    if (held.has(event))
+      return;
     if (!visible || popup() || !(event.target instanceof Element))
       return;
     if (surface.contains(event.target) || event.target.closest("[data-atlas-navigation-trigger]"))
@@ -488,6 +506,8 @@ function attachHoverNavigation(root, api, options, blocked, onChange) {
   window.addEventListener("blur", leave);
   window.addEventListener("gotpointercapture", capture, true);
   window.addEventListener("lostpointercapture", release, true);
+  window.addEventListener("keydown", hold, true);
+  window.addEventListener("pointerdown", hold, true);
   window.addEventListener("keydown", key);
   window.addEventListener("pointerdown", dismiss);
   media.addEventListener("change", motionChange);
@@ -504,6 +524,8 @@ function attachHoverNavigation(root, api, options, blocked, onChange) {
       window.removeEventListener("blur", leave);
       window.removeEventListener("gotpointercapture", capture, true);
       window.removeEventListener("lostpointercapture", release, true);
+      window.removeEventListener("keydown", hold, true);
+      window.removeEventListener("pointerdown", hold, true);
       window.removeEventListener("keydown", key);
       window.removeEventListener("pointerdown", dismiss);
       media.removeEventListener("change", motionChange);
@@ -787,9 +809,36 @@ function createAtlas2(root, initial = {}) {
     watchSlides: () => !suspended && options.watchRegions !== false,
     watchDrag: false
   });
-  const blocked = () => suspended || root.closest("[inert]") !== null || !!options.blocked?.() || !!root.ownerDocument.querySelector('[role="dialog"][data-open], [role="dialog"][data-state="open"], [role="alertdialog"][data-open], [role="alertdialog"][data-state="open"], dialog[open]');
+  const foreignAt = (x, y) => {
+    const bounds = root.getBoundingClientRect();
+    if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom)
+      return false;
+    const top = root.ownerDocument.elementFromPoint?.(x, y) ?? null;
+    return top !== null && !root.contains(top);
+  };
+  let pointer = null;
+  const follow = (event) => {
+    pointer = { x: event.clientX, y: event.clientY };
+  };
+  const unfollow = (event) => {
+    if (event.relatedTarget === null)
+      pointer = null;
+  };
+  const covered = () => {
+    const bounds = root.getBoundingClientRect();
+    if (!foreignAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2))
+      return false;
+    return pointer === null || pointer.x < bounds.left || pointer.x > bounds.right || pointer.y < bounds.top || pointer.y > bounds.bottom || foreignAt(pointer.x, pointer.y);
+  };
+  const halted = () => suspended || root.closest("[inert]") !== null || !!options.blocked?.();
+  const blocked = () => halted() || covered();
+  window.addEventListener("pointermove", follow, {
+    capture: true,
+    passive: true
+  });
+  window.addEventListener("pointerout", unfollow, true);
   let input = attachInput(api, blocked, options.flickMinIndex, options.panButton);
-  const hover = attachHoverNavigation(root, api, () => options, blocked, (peeking) => options.onNavigationChange?.(peeking));
+  const hover = attachHoverNavigation(root, api, () => options, halted, foreignAt, (peeking) => options.onNavigationChange?.(peeking));
   const idsAt = (index) => (api.internalEngine().slideRegistry[index] ?? []).flatMap((i) => nodes[i]?.dataset.atlasRegion ? [nodes[i].dataset.atlasRegion] : []);
   let state = {
     activeRegion: null,
@@ -892,14 +941,13 @@ function createAtlas2(root, initial = {}) {
   };
   root.addEventListener("keydown", keydown);
   const observer = new MutationObserver(() => {
-    if (blocked())
+    if (halted())
       input.cancel();
   });
   observer.observe(root.ownerDocument.body, {
     subtree: true,
-    childList: true,
     attributes: true,
-    attributeFilter: ["inert", "data-open", "data-state", "open"]
+    attributeFilter: ["inert"]
   });
   if (options.initialRegion)
     goTo(options.initialRegion, { instant: true });
@@ -1030,6 +1078,8 @@ function createAtlas2(root, initial = {}) {
       observer.disconnect();
       footerObserver.disconnect();
       hover.dispose();
+      window.removeEventListener("pointermove", follow, true);
+      window.removeEventListener("pointerout", unfollow, true);
       root.removeEventListener("keydown", keydown);
       input.dispose();
       api.destroy();

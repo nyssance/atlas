@@ -127,8 +127,8 @@ test("DOM: mouse, keyboard, RTL, modal and unavailable trackpad", async ({
   );
   await page.evaluate(() => {
     const dialog = document.createElement("dialog");
-    dialog.open = true;
     document.body.append(dialog);
+    dialog.showModal();
   });
   await page.locator("[data-atlas]").focus();
   await page.keyboard.press("ArrowLeft");

@@ -3,7 +3,7 @@ import {
   createAtlas2,
   observeTrackpad2,
   connectTrackpad2
-} from "./chunk-scsmp5b7.js";
+} from "./chunk-81kyq93w.js";
 import"./chunk-rpz9r67m.js";
 import"./chunk-tzzt0w8k.js";
 export {

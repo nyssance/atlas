@@ -1,7 +1,7 @@
 import"./chunk-tzzt0w8k.js";
 import {
   createAtlas2
-} from "./chunk-scsmp5b7.js";
+} from "./chunk-81kyq93w.js";
 import"./chunk-rpz9r67m.js";
 
 // src/svelte.ts

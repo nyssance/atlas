@@ -9,6 +9,7 @@ export function attachHoverNavigation(
   api: EmblaCarouselType,
   options: () => AtlasLayoutOptions,
   blocked: () => boolean,
+  foreignAt: (x: number, y: number) => boolean,
   onChange: (peeking: boolean) => void,
 ) {
   const navigation = root.querySelector<HTMLElement>("[data-atlas-navigation]");
@@ -26,6 +27,7 @@ export function attachHoverNavigation(
   let floating = false;
   let disposed = false;
   let pointerX: number | null = null;
+  let pointerY = 0;
   let triggerHovered = false;
   let triggerReady = false;
   let blockedUntilLeave = false;
@@ -39,10 +41,19 @@ export function attachHoverNavigation(
     timer = undefined;
     triggerReady = false;
   };
-  const popup = () => {
-    const selector = "[data-popup-open], [aria-haspopup][aria-expanded='true']";
-    return (
-      surface.matches(selector) || surface.querySelector(selector) !== null
+  // The host holds the navigation by marking the surface; inside it, a control that discloses a popup
+  // does. A tooltip's trigger is marked open as well and must not hold it.
+  const popup = () =>
+    surface.hasAttribute("data-popup-open") ||
+    surface.querySelector("[aria-haspopup][aria-expanded='true']") !== null;
+  // Under another tree the pointer says nothing about the navigation: it neither reveals nor closes it.
+  // With the pointer outside the window, the surface itself answers whether something lies on top.
+  const obscured = () => {
+    if (pointerX !== null) return foreignAt(pointerX, pointerY);
+    const bounds = surface.getBoundingClientRect();
+    return foreignAt(
+      bounds.left + bounds.width / 2,
+      bounds.top + bounds.height / 2,
     );
   };
   const eligible = () =>
@@ -127,6 +138,7 @@ export function attachHoverNavigation(
       reset();
       return;
     }
+    if (!triggerHovered && !triggerReady && obscured()) return;
     const bounds = root.getBoundingClientRect();
     const rtl = getComputedStyle(root).direction === "rtl";
     const x =
@@ -166,6 +178,7 @@ export function attachHoverNavigation(
   const move = (event: PointerEvent) => {
     if (event.pointerType !== "mouse") return;
     pointerX = event.clientX;
+    pointerY = event.clientY;
     const target =
       event.target instanceof Element
         ? event.target.closest("[data-atlas-navigation-trigger]")
@@ -205,13 +218,26 @@ export function attachHoverNavigation(
     captures.delete(event.pointerId);
     evaluate();
   };
+  // Decided before any handler runs, so the event that removes a covering layer stays that layer's.
+  const held = new WeakSet<Event>();
+  const hold = (event: Event) => {
+    if (!visible) return;
+    if (
+      event instanceof PointerEvent
+        ? foreignAt(event.clientX, event.clientY)
+        : obscured()
+    )
+      held.add(event);
+  };
   const key = (event: KeyboardEvent) => {
+    if (held.has(event)) return;
     if (event.key === "Escape" && !popup()) {
       blockedUntilLeave = true;
       setVisible(false);
     }
   };
   const dismiss = (event: PointerEvent) => {
+    if (held.has(event)) return;
     if (!visible || popup() || !(event.target instanceof Element)) return;
     if (
       surface.contains(event.target) ||
@@ -249,6 +275,8 @@ export function attachHoverNavigation(
   window.addEventListener("blur", leave);
   window.addEventListener("gotpointercapture", capture, true);
   window.addEventListener("lostpointercapture", release, true);
+  window.addEventListener("keydown", hold, true);
+  window.addEventListener("pointerdown", hold, true);
   window.addEventListener("keydown", key);
   window.addEventListener("pointerdown", dismiss);
   media.addEventListener("change", motionChange);
@@ -265,6 +293,8 @@ export function attachHoverNavigation(
       window.removeEventListener("blur", leave);
       window.removeEventListener("gotpointercapture", capture, true);
       window.removeEventListener("lostpointercapture", release, true);
+      window.removeEventListener("keydown", hold, true);
+      window.removeEventListener("pointerdown", hold, true);
       window.removeEventListener("keydown", key);
       window.removeEventListener("pointerdown", dismiss);
       media.removeEventListener("change", motionChange);
