@@ -42,7 +42,10 @@ for (const direction of ["ltr", "rtl"] as const) {
     await page
       .locator("[data-atlas-station-scroll]")
       .evaluate((node) => (node.scrollTop = 500));
-    expect(await station.boundingBox()).toEqual(original);
+    // Fixed means it does not follow the 500px scroll; the compositor may round it by a fraction of a pixel.
+    const scrolled = await station.boundingBox();
+    expect({ ...scrolled, y: 0 }).toEqual({ ...original, y: 0 });
+    expect(Math.abs(scrolled!.y - original!.y)).toBeLessThan(1);
     expect(
       await page.evaluate(() =>
         window.isStationFullyVisible(
