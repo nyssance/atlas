@@ -1,6 +1,6 @@
 {
   "name": "@nyssance/atlas",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "Framework-independent sliding region layouts, powered by Embla.",
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -74,7 +74,7 @@
   },
   "dependencies": {
     "embla-carousel": "^8.6.0",
-    "motion": "^14.14.0"
+    "motion": "^15.0.1"
   },
   "peerDependencies": {
     "react": "^19.0.0",
