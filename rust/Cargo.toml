@@ -1,6 +1,6 @@
 [package]
 name = "atlas-tauri"
-version = "0.1.10"
+version = "0.1.11"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Native trackpad support for Nyssance Atlas"
@@ -17,8 +17,8 @@ specta = ["dep:specta", "dep:tauri3-specta"]
 tauri = "3.0.0-alpha.6"
 serde = { version = "1", features = ["derive"] }
 log = "0.4"
-specta = { version = "2.0.0-rc.28", optional = true }
-tauri3-specta = { version = "0.1.0-alpha.5", optional = true }
+specta = { version = "=2.0.0-rc.29", optional = true }
+tauri3-specta = { version = "0.1.0-alpha.6", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
