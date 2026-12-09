@@ -194,7 +194,7 @@ fn load_device_caps(device: HANDLE) -> Option<DeviceCaps> {
 
     let covers = |c: &HIDP_VALUE_CAPS, usage: u16| -> bool {
         unsafe {
-            if c.IsRange {
+            if c.IsRange != 0 {
                 c.Anonymous.Range.UsageMin <= usage && usage <= c.Anonymous.Range.UsageMax
             } else {
                 c.Anonymous.NotRange.Usage == usage
