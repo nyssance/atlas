@@ -25,9 +25,9 @@ pub enum TrackpadGesturePhase {
 
 /// Normalized touchpad deltas, with right/down positive axes.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "specta", derive(specta::Type, tauri3_specta::Event))]
+#[cfg_attr(feature = "specta", derive(specta::Type, tauri_specta::Event))]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "specta", event(name = "trackpad-gesture"))]
+#[cfg_attr(feature = "specta", tauri_specta(event_name = "trackpad-gesture"))]
 pub struct TrackpadGesture {
     pub fingers: u32,
     pub phase: TrackpadGesturePhase,
