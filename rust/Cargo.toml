@@ -21,8 +21,10 @@ specta = { version = "2.0.0-rc.29", optional = true }
 tauri-specta = { version = "2.0.0-rc.30", default-features = false, features = ["derive"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = [
+  "block2",
   "NSEvent",
   "NSTouch",
   "NSView",
