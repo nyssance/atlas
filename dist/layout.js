@@ -7,7 +7,7 @@ import {
   resolveAtlasBlocks2,
   resolveSplitGeometry2,
   resolveSplitWidths2
-} from "./chunk-tzzt0w8k.js";
+} from "./chunk-ka1sq4j5.js";
 export {
   MIN_BLOCK_WIDTH2 as MIN_BLOCK_WIDTH,
   MIN_PREVIEW_WIDTH2 as MIN_PREVIEW_WIDTH,

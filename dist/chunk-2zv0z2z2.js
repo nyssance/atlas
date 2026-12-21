@@ -1,10 +1,476 @@
 import {
   desktopDefaults2,
   applyLayout2
-} from "./chunk-tzzt0w8k.js";
+} from "./chunk-ka1sq4j5.js";
 import {
   resolveReleaseSnap2
-} from "./chunk-rpz9r67m.js";
+} from "./chunk-38rw0hwj.js";
+
+// src/dom.ts
+import EmblaCarousel from "embla-carousel";
+
+// src/hover.ts
+import { animate } from "motion";
+function attachHoverNavigation(root, api, options, blocked, foreignAt, onChange) {
+  const navigation = root.querySelector("[data-atlas-navigation]");
+  const surface = navigation?.querySelector("[data-atlas-navigation-surface]");
+  if (!navigation || !surface)
+    return { update() {}, dispose() {} };
+  const properties = ["translate", "width", "opacity", "transform"];
+  let savedStyle = [];
+  let savedInert = surface.inert;
+  const media = root.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)");
+  let visible = false;
+  let floating = false;
+  let disposed = false;
+  let pointerX = null;
+  let pointerY = 0;
+  let triggerHovered = false;
+  let triggerReady = false;
+  let blockedUntilLeave = false;
+  let approachFromX = null;
+  let timer;
+  let animation;
+  let animationGeneration = 0;
+  const captures = new Set;
+  const clearTrigger = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    triggerReady = false;
+  };
+  const popup = () => surface.hasAttribute("data-popup-open") || surface.querySelector("[aria-haspopup][aria-expanded='true']") !== null;
+  const obscured = () => {
+    if (pointerX !== null)
+      return foreignAt(pointerX, pointerY);
+    const bounds = surface.getBoundingClientRect();
+    return foreignAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+  };
+  const eligible = () => options().navigationPinned === false && options().hoverNavigation !== false && !blocked() && !api.internalEngine().slideRegistry[api.selectedScrollSnap()]?.some((index) => {
+    const region = api.slideNodes()[index];
+    return region?.hasAttribute("data-atlas-leading") && region.offsetWidth > 0;
+  });
+  const reset = () => {
+    animationGeneration += 1;
+    animation?.stop();
+    visible = false;
+    if (!floating)
+      return;
+    floating = false;
+    delete navigation.dataset.atlasFloating;
+    delete root.dataset.atlasNavigationPeeking;
+    properties.forEach((property, index) => {
+      const value = savedStyle[index];
+      if (value)
+        surface.style.setProperty(property, value);
+      else
+        surface.style.removeProperty(property);
+    });
+    surface.inert = savedInert;
+    onChange(false);
+  };
+  const setVisible = (next) => {
+    if (next === visible)
+      return;
+    animation?.stop();
+    visible = next;
+    if (next && !floating) {
+      savedStyle = properties.map((property) => surface.style.getPropertyValue(property));
+      savedInert = surface.inert;
+      const bounds = root.getBoundingClientRect();
+      const parent = navigation.getBoundingClientRect();
+      const rootStyle = getComputedStyle(root);
+      const rtl = rootStyle.direction === "rtl";
+      const offset = rtl ? bounds.right - Number.parseFloat(rootStyle.paddingRight) - parent.right : bounds.left + Number.parseFloat(rootStyle.paddingLeft) - parent.left;
+      navigation.dataset.atlasFloating = "";
+      root.dataset.atlasNavigationPeeking = "";
+      surface.style.translate = `${offset}px 0`;
+      surface.style.width = `${(options().navigationWidth ?? desktopDefaults2.navigationWidth) + 4 * (options().gutter ?? desktopDefaults2.gutter)}px`;
+      surface.style.opacity = "0";
+      surface.style.transform = `translateX(${rtl ? 8 : -8}px)`;
+      floating = true;
+      onChange(true);
+    }
+    surface.inert = true;
+    const rtl = getComputedStyle(root).direction === "rtl";
+    const generation = ++animationGeneration;
+    const opacity = Number.parseFloat(getComputedStyle(surface).opacity) || 0;
+    animation = animate(opacity, next ? 1 : 0, {
+      type: media.matches ? "tween" : "spring",
+      duration: media.matches ? 0 : 0.5,
+      bounce: 0.1,
+      onUpdate: (value) => {
+        if (disposed || generation !== animationGeneration)
+          return;
+        surface.style.opacity = String(value);
+        surface.style.transform = `translateX(${(1 - value) * (rtl ? 8 : -8)}px)`;
+      },
+      onComplete: () => {
+        if (disposed || generation !== animationGeneration)
+          return;
+        if (!visible)
+          reset();
+        else
+          surface.inert = false;
+      }
+    });
+  };
+  const evaluate = () => {
+    if (!eligible()) {
+      if (options().navigationPinned)
+        blockedUntilLeave = true;
+      clearTrigger();
+      reset();
+      return;
+    }
+    if (!triggerHovered && !triggerReady && obscured())
+      return;
+    const bounds = root.getBoundingClientRect();
+    const rtl = getComputedStyle(root).direction === "rtl";
+    const x = pointerX === null ? null : rtl ? bounds.right - pointerX : pointerX - bounds.left;
+    const edge = x !== null && x >= 0 && x <= Math.max(4, options().gutter ?? desktopDefaults2.gutter);
+    if (blockedUntilLeave) {
+      blockedUntilLeave = edge || triggerHovered;
+      if (blockedUntilLeave)
+        return;
+    }
+    const inside = x !== null && x >= 0 && x <= (options().navigationWidth ?? desktopDefaults2.navigationWidth) + 3 * (options().gutter ?? desktopDefaults2.gutter);
+    if (triggerReady && !inside)
+      approachFromX = x;
+    else if (inside || x === null || approachFromX === null || x > approachFromX)
+      approachFromX = null;
+    setVisible(visible ? inside || popup() || captures.size > 0 || triggerReady || approachFromX !== null : edge || triggerReady);
+  };
+  const move = (event) => {
+    if (event.pointerType !== "mouse")
+      return;
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    const target = event.target instanceof Element ? event.target.closest("[data-atlas-navigation-trigger]") : null;
+    const hovered = !!target && (root.contains(target) || [navigation.id, surface.id].some((id) => !!id && target.getAttribute("aria-controls") === id));
+    if (triggerHovered !== hovered) {
+      triggerHovered = hovered;
+      clearTrigger();
+      if (hovered && eligible() && !blockedUntilLeave)
+        timer = setTimeout(() => {
+          timer = undefined;
+          triggerReady = true;
+          evaluate();
+        }, 100);
+    }
+    evaluate();
+  };
+  const leave = () => {
+    pointerX = null;
+    triggerHovered = false;
+    clearTrigger();
+    evaluate();
+  };
+  const out = (event) => {
+    if (event.relatedTarget === null)
+      leave();
+  };
+  const capture = (event) => {
+    if (event.target instanceof Node && surface.contains(event.target))
+      captures.add(event.pointerId);
+  };
+  const release = (event) => {
+    captures.delete(event.pointerId);
+    evaluate();
+  };
+  const held = new WeakSet;
+  const hold = (event) => {
+    if (!visible)
+      return;
+    if (event instanceof PointerEvent ? foreignAt(event.clientX, event.clientY) : obscured())
+      held.add(event);
+  };
+  const key = (event) => {
+    if (held.has(event))
+      return;
+    if (event.key === "Escape" && !popup()) {
+      blockedUntilLeave = true;
+      setVisible(false);
+    }
+  };
+  const dismiss = (event) => {
+    if (held.has(event))
+      return;
+    if (!visible || popup() || !(event.target instanceof Element))
+      return;
+    if (surface.contains(event.target) || event.target.closest("[data-atlas-navigation-trigger]"))
+      return;
+    blockedUntilLeave = true;
+    setVisible(false);
+  };
+  const motionChange = () => {
+    if (media.matches && floating) {
+      if (!visible)
+        reset();
+      else {
+        animationGeneration += 1;
+        animation?.stop();
+        surface.style.opacity = "1";
+        surface.style.transform = "translateX(0px)";
+        surface.inert = false;
+      }
+    }
+    evaluate();
+  };
+  const observer = new MutationObserver(evaluate);
+  observer.observe(surface, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["data-popup-open", "aria-expanded"]
+  });
+  window.addEventListener("pointermove", move, {
+    capture: true,
+    passive: true
+  });
+  window.addEventListener("pointerout", out, true);
+  window.addEventListener("blur", leave);
+  window.addEventListener("gotpointercapture", capture, true);
+  window.addEventListener("lostpointercapture", release, true);
+  window.addEventListener("keydown", hold, true);
+  window.addEventListener("pointerdown", hold, true);
+  window.addEventListener("keydown", key);
+  window.addEventListener("pointerdown", dismiss);
+  media.addEventListener("change", motionChange);
+  api.on("scroll", reset).on("reInit", reset).on("pointerDown", reset);
+  return {
+    update: evaluate,
+    dispose() {
+      disposed = true;
+      clearTrigger();
+      reset();
+      observer.disconnect();
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerout", out, true);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("gotpointercapture", capture, true);
+      window.removeEventListener("lostpointercapture", release, true);
+      window.removeEventListener("keydown", hold, true);
+      window.removeEventListener("pointerdown", hold, true);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("pointerdown", dismiss);
+      media.removeEventListener("change", motionChange);
+      api.off("scroll", reset).off("reInit", reset).off("pointerDown", reset);
+    }
+  };
+}
+
+// src/input.ts
+function attachInput(api, blocked, flickMinIndex = 0, panButton = "middle") {
+  const root = api.rootNode();
+  let owner = null;
+  let mouseButton = null;
+  let previousCursor = "";
+  const isPanButton = (button) => panButton === "side" ? button === 3 || button === 4 : button === 1;
+  let x = 0;
+  let startIndex = 0;
+  let startLocation = 0;
+  let width = 0;
+  let pointerId = null;
+  let lastGestureTime = -Infinity;
+  let secondaryUntil = -Infinity;
+  let lastEnd = -Infinity;
+  let disposed = false;
+  const position = (value) => {
+    const e = api.internalEngine();
+    e.animation.stop();
+    e.target.set(value);
+    e.location.set(value);
+    e.previousLocation.set(value);
+    e.offsetLocation.set(value);
+    e.scrollBody.useDuration(0).seek();
+    e.translate.to(value);
+  };
+  const drag = (displacement) => {
+    const e = api.internalEngine();
+    const projected = startLocation + e.axis.direction(displacement);
+    const edge = e.limit.constrain(projected);
+    const overflow = projected - edge;
+    const limit = Math.min(64, width * 0.06);
+    position(edge + Math.sign(overflow) * limit * (1 - Math.exp(-Math.abs(overflow) * 0.18 / limit)));
+    e.eventHandler.emit("scroll");
+  };
+  const restore = () => {
+    api.scrollTo(Math.min(startIndex, api.scrollSnapList().length - 1));
+  };
+  const end = (cancelled) => {
+    if (!owner)
+      return;
+    if (owner === "mouse")
+      root.style.cursor = previousCursor;
+    owner = null;
+    mouseButton = null;
+    const captured = pointerId;
+    pointerId = null;
+    if (captured !== null && root.hasPointerCapture(captured))
+      root.releasePointerCapture(captured);
+    const e = api.internalEngine();
+    const location = e.location.get();
+    const target = cancelled ? startIndex : resolveReleaseSnap2({
+      startIndex,
+      location,
+      displacement: location - startLocation,
+      snapPoints: e.scrollSnaps,
+      viewportWidth: width,
+      flickMinIndex
+    });
+    lastEnd = performance.now();
+    e.eventHandler.emit("pointerUp");
+    api.scrollTo(Math.min(target, api.scrollSnapList().length - 1));
+    if (e.target.get() === e.location.get())
+      e.eventHandler.emit("settle");
+  };
+  const cancel = () => {
+    if (owner)
+      end(true);
+  };
+  const begin = (kind, initialX) => {
+    if (owner || blocked() || performance.now() <= secondaryUntil)
+      return;
+    width = root.clientWidth;
+    if (width <= 0)
+      return;
+    startIndex = api.selectedScrollSnap();
+    startLocation = api.internalEngine().offsetLocation.get();
+    position(startLocation);
+    x = initialX;
+    owner = kind;
+    api.internalEngine().eventHandler.emit("pointerDown");
+  };
+  const secondary = () => {
+    secondaryUntil = performance.now() + 300;
+    const shouldRestore = owner !== null || performance.now() - lastEnd <= 300;
+    end(true);
+    if (shouldRestore)
+      restore();
+  };
+  const down = (event) => {
+    if (!(event.target instanceof Node) || !root.contains(event.target))
+      return;
+    if (event.target instanceof Element && event.target.closest("[data-atlas-viewport]") !== root)
+      return;
+    if (event.button === 2)
+      secondary();
+    if (!isPanButton(event.button) || event.target instanceof Element && event.target.closest("[data-no-drag], [role=separator]"))
+      return;
+    if (blocked() || owner)
+      return;
+    event.preventDefault();
+    begin("mouse", event.clientX);
+    if (owner === "mouse") {
+      mouseButton = event.button;
+      pointerId = event.pointerId;
+      root.setPointerCapture(event.pointerId);
+      previousCursor = root.style.cursor;
+      root.style.cursor = "grabbing";
+    }
+  };
+  const move = (event) => {
+    if (owner !== "mouse" || event.pointerId !== pointerId)
+      return;
+    if (blocked()) {
+      cancel();
+      return;
+    }
+    const mask = mouseButton === 1 ? 4 : mouseButton === 3 ? 8 : 16;
+    if (!(event.buttons & mask)) {
+      end(false);
+      return;
+    }
+    drag(event.clientX - x);
+  };
+  const up = (event) => {
+    if (owner === "mouse" && event.pointerId === pointerId && event.button === mouseButton) {
+      event.preventDefault();
+      end(false);
+    }
+  };
+  const auxclick = (event) => {
+    if (isPanButton(event.button) && event.target instanceof Element && !event.target.closest("[data-no-drag], [role=separator]"))
+      event.preventDefault();
+  };
+  const menu = (event) => {
+    if (event.target instanceof Node && root.contains(event.target))
+      secondary();
+  };
+  const scroll = () => {
+    root.scrollLeft = 0;
+    root.scrollTop = 0;
+  };
+  const reinit = () => cancel();
+  const pointerCancel = (event) => {
+    if (owner === "mouse" && event.pointerId === pointerId)
+      cancel();
+  };
+  window.addEventListener("pointerdown", down, true);
+  window.addEventListener("contextmenu", menu, true);
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  root.addEventListener("pointercancel", pointerCancel);
+  root.addEventListener("lostpointercapture", pointerCancel);
+  window.addEventListener("blur", cancel);
+  root.addEventListener("scroll", scroll);
+  root.addEventListener("auxclick", auxclick);
+  api.on("reInit", reinit);
+  return {
+    gesture(event) {
+      if (disposed)
+        return;
+      if (![event.totalDx, event.totalDy, event.ts].every(Number.isFinite))
+        throw new Error("Invalid trackpad position or timestamp");
+      if (event.ts < lastGestureTime)
+        return;
+      lastGestureTime = event.ts;
+      if (event.fingers !== 3) {
+        if (owner === "trackpad")
+          cancel();
+        return;
+      }
+      if (blocked()) {
+        cancel();
+        return;
+      }
+      if (event.phase === "began") {
+        if (owner === "trackpad")
+          cancel();
+        begin("trackpad", 0);
+        if (owner === "trackpad")
+          drag(event.totalDx * width);
+      } else if (owner === "trackpad") {
+        if (event.phase === "changed")
+          drag(event.totalDx * width);
+        else if (event.phase === "ended") {
+          drag(event.totalDx * width);
+          end(false);
+        } else if (event.phase === "cancelled")
+          cancel();
+        else
+          throw new Error("Invalid trackpad phase");
+      }
+    },
+    cancel,
+    dispose() {
+      if (disposed)
+        return;
+      cancel();
+      disposed = true;
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("contextmenu", menu, true);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      root.removeEventListener("pointercancel", pointerCancel);
+      root.removeEventListener("lostpointercapture", pointerCancel);
+      window.removeEventListener("blur", cancel);
+      root.removeEventListener("scroll", scroll);
+      root.removeEventListener("auxclick", auxclick);
+      api.off("reInit", reinit);
+    }
+  };
+}
 
 // src/overview.ts
 function createOverview(controller, options) {
@@ -265,12 +731,7 @@ function attachPagination(controller, options, onLayout = () => {}) {
   observer.observe(controller.track, {
     subtree: true,
     attributes: true,
-    attributeFilter: [
-      "data-atlas-pagination",
-      "data-atlas-collapsed",
-      "data-atlas-leading",
-      "data-atlas-trailing"
-    ]
+    attributeFilter: ["data-atlas-pagination", "data-atlas-collapsed", "data-atlas-leading", "data-atlas-trailing"]
   });
   render();
   return {
@@ -280,472 +741,6 @@ function attachPagination(controller, options, onLayout = () => {}) {
       controller.off("reInit", render);
       observer.disconnect();
       wrapper.remove();
-    }
-  };
-}
-
-// src/hover.ts
-import { animate } from "motion";
-function attachHoverNavigation(root, api, options, blocked, foreignAt, onChange) {
-  const navigation = root.querySelector("[data-atlas-navigation]");
-  const surface = navigation?.querySelector("[data-atlas-navigation-surface]");
-  if (!navigation || !surface)
-    return { update() {}, dispose() {} };
-  const properties = ["translate", "width", "opacity", "transform"];
-  let savedStyle = [];
-  let savedInert = surface.inert;
-  const media = root.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)");
-  let visible = false;
-  let floating = false;
-  let disposed = false;
-  let pointerX = null;
-  let pointerY = 0;
-  let triggerHovered = false;
-  let triggerReady = false;
-  let blockedUntilLeave = false;
-  let approachFromX = null;
-  let timer;
-  let animation;
-  let animationGeneration = 0;
-  const captures = new Set;
-  const clearTrigger = () => {
-    clearTimeout(timer);
-    timer = undefined;
-    triggerReady = false;
-  };
-  const popup = () => surface.hasAttribute("data-popup-open") || surface.querySelector("[aria-haspopup][aria-expanded='true']") !== null;
-  const obscured = () => {
-    if (pointerX !== null)
-      return foreignAt(pointerX, pointerY);
-    const bounds = surface.getBoundingClientRect();
-    return foreignAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
-  };
-  const eligible = () => options().navigationPinned === false && options().hoverNavigation !== false && !blocked() && !api.internalEngine().slideRegistry[api.selectedScrollSnap()]?.some((index) => {
-    const region = api.slideNodes()[index];
-    return region?.hasAttribute("data-atlas-leading") && region.offsetWidth > 0;
-  });
-  const reset = () => {
-    animationGeneration += 1;
-    animation?.stop();
-    visible = false;
-    if (!floating)
-      return;
-    floating = false;
-    delete navigation.dataset.atlasFloating;
-    delete root.dataset.atlasNavigationPeeking;
-    properties.forEach((property, index) => {
-      const value = savedStyle[index];
-      if (value)
-        surface.style.setProperty(property, value);
-      else
-        surface.style.removeProperty(property);
-    });
-    surface.inert = savedInert;
-    onChange(false);
-  };
-  const setVisible = (next) => {
-    if (next === visible)
-      return;
-    animation?.stop();
-    visible = next;
-    if (next && !floating) {
-      savedStyle = properties.map((property) => surface.style.getPropertyValue(property));
-      savedInert = surface.inert;
-      const bounds = root.getBoundingClientRect();
-      const parent = navigation.getBoundingClientRect();
-      const rootStyle = getComputedStyle(root);
-      const rtl = rootStyle.direction === "rtl";
-      const offset = rtl ? bounds.right - Number.parseFloat(rootStyle.paddingRight) - parent.right : bounds.left + Number.parseFloat(rootStyle.paddingLeft) - parent.left;
-      navigation.dataset.atlasFloating = "";
-      root.dataset.atlasNavigationPeeking = "";
-      surface.style.translate = `${offset}px 0`;
-      surface.style.width = `${(options().navigationWidth ?? desktopDefaults2.navigationWidth) + 4 * (options().gutter ?? desktopDefaults2.gutter)}px`;
-      surface.style.opacity = "0";
-      surface.style.transform = `translateX(${rtl ? 8 : -8}px)`;
-      floating = true;
-      onChange(true);
-    }
-    surface.inert = true;
-    const rtl = getComputedStyle(root).direction === "rtl";
-    const generation = ++animationGeneration;
-    const opacity = Number.parseFloat(getComputedStyle(surface).opacity) || 0;
-    animation = animate(opacity, next ? 1 : 0, {
-      type: media.matches ? "tween" : "spring",
-      duration: media.matches ? 0 : 0.5,
-      bounce: 0.1,
-      onUpdate: (value) => {
-        if (disposed || generation !== animationGeneration)
-          return;
-        surface.style.opacity = String(value);
-        surface.style.transform = `translateX(${(1 - value) * (rtl ? 8 : -8)}px)`;
-      },
-      onComplete: () => {
-        if (disposed || generation !== animationGeneration)
-          return;
-        if (!visible)
-          reset();
-        else
-          surface.inert = false;
-      }
-    });
-  };
-  const evaluate = () => {
-    if (!eligible()) {
-      if (options().navigationPinned)
-        blockedUntilLeave = true;
-      clearTrigger();
-      reset();
-      return;
-    }
-    if (!triggerHovered && !triggerReady && obscured())
-      return;
-    const bounds = root.getBoundingClientRect();
-    const rtl = getComputedStyle(root).direction === "rtl";
-    const x = pointerX === null ? null : rtl ? bounds.right - pointerX : pointerX - bounds.left;
-    const edge = x !== null && x >= 0 && x <= Math.max(4, options().gutter ?? desktopDefaults2.gutter);
-    if (blockedUntilLeave) {
-      blockedUntilLeave = edge || triggerHovered;
-      if (blockedUntilLeave)
-        return;
-    }
-    const inside = x !== null && x >= 0 && x <= (options().navigationWidth ?? desktopDefaults2.navigationWidth) + 3 * (options().gutter ?? desktopDefaults2.gutter);
-    if (triggerReady && !inside)
-      approachFromX = x;
-    else if (inside || x === null || approachFromX === null || x > approachFromX)
-      approachFromX = null;
-    setVisible(visible ? inside || popup() || captures.size > 0 || triggerReady || approachFromX !== null : edge || triggerReady);
-  };
-  const move = (event) => {
-    if (event.pointerType !== "mouse")
-      return;
-    pointerX = event.clientX;
-    pointerY = event.clientY;
-    const target = event.target instanceof Element ? event.target.closest("[data-atlas-navigation-trigger]") : null;
-    const hovered = !!target && (root.contains(target) || [navigation.id, surface.id].some((id) => !!id && target.getAttribute("aria-controls") === id));
-    if (triggerHovered !== hovered) {
-      triggerHovered = hovered;
-      clearTrigger();
-      if (hovered && eligible() && !blockedUntilLeave)
-        timer = setTimeout(() => {
-          timer = undefined;
-          triggerReady = true;
-          evaluate();
-        }, 100);
-    }
-    evaluate();
-  };
-  const leave = () => {
-    pointerX = null;
-    triggerHovered = false;
-    clearTrigger();
-    evaluate();
-  };
-  const out = (event) => {
-    if (event.relatedTarget === null)
-      leave();
-  };
-  const capture = (event) => {
-    if (event.target instanceof Node && surface.contains(event.target))
-      captures.add(event.pointerId);
-  };
-  const release = (event) => {
-    captures.delete(event.pointerId);
-    evaluate();
-  };
-  const held = new WeakSet;
-  const hold = (event) => {
-    if (!visible)
-      return;
-    if (event instanceof PointerEvent ? foreignAt(event.clientX, event.clientY) : obscured())
-      held.add(event);
-  };
-  const key = (event) => {
-    if (held.has(event))
-      return;
-    if (event.key === "Escape" && !popup()) {
-      blockedUntilLeave = true;
-      setVisible(false);
-    }
-  };
-  const dismiss = (event) => {
-    if (held.has(event))
-      return;
-    if (!visible || popup() || !(event.target instanceof Element))
-      return;
-    if (surface.contains(event.target) || event.target.closest("[data-atlas-navigation-trigger]"))
-      return;
-    blockedUntilLeave = true;
-    setVisible(false);
-  };
-  const motionChange = () => {
-    if (media.matches && floating) {
-      if (!visible)
-        reset();
-      else {
-        animationGeneration += 1;
-        animation?.stop();
-        surface.style.opacity = "1";
-        surface.style.transform = "translateX(0px)";
-        surface.inert = false;
-      }
-    }
-    evaluate();
-  };
-  const observer = new MutationObserver(evaluate);
-  observer.observe(surface, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ["data-popup-open", "aria-expanded"]
-  });
-  window.addEventListener("pointermove", move, {
-    capture: true,
-    passive: true
-  });
-  window.addEventListener("pointerout", out, true);
-  window.addEventListener("blur", leave);
-  window.addEventListener("gotpointercapture", capture, true);
-  window.addEventListener("lostpointercapture", release, true);
-  window.addEventListener("keydown", hold, true);
-  window.addEventListener("pointerdown", hold, true);
-  window.addEventListener("keydown", key);
-  window.addEventListener("pointerdown", dismiss);
-  media.addEventListener("change", motionChange);
-  api.on("scroll", reset).on("reInit", reset).on("pointerDown", reset);
-  return {
-    update: evaluate,
-    dispose() {
-      disposed = true;
-      clearTrigger();
-      reset();
-      observer.disconnect();
-      window.removeEventListener("pointermove", move, true);
-      window.removeEventListener("pointerout", out, true);
-      window.removeEventListener("blur", leave);
-      window.removeEventListener("gotpointercapture", capture, true);
-      window.removeEventListener("lostpointercapture", release, true);
-      window.removeEventListener("keydown", hold, true);
-      window.removeEventListener("pointerdown", hold, true);
-      window.removeEventListener("keydown", key);
-      window.removeEventListener("pointerdown", dismiss);
-      media.removeEventListener("change", motionChange);
-      api.off("scroll", reset).off("reInit", reset).off("pointerDown", reset);
-    }
-  };
-}
-
-// src/dom.ts
-import EmblaCarousel from "embla-carousel";
-
-// src/input.ts
-function attachInput(api, blocked, flickMinIndex = 0, panButton = "middle") {
-  const root = api.rootNode();
-  let owner = null;
-  let mouseButton = null;
-  let previousCursor = "";
-  const isPanButton = (button) => panButton === "side" ? button === 3 || button === 4 : button === 1;
-  let x = 0;
-  let startIndex = 0;
-  let startLocation = 0;
-  let width = 0;
-  let pointerId = null;
-  let lastGestureTime = -Infinity;
-  let secondaryUntil = -Infinity;
-  let lastEnd = -Infinity;
-  let disposed = false;
-  const position = (value) => {
-    const e = api.internalEngine();
-    e.animation.stop();
-    e.target.set(value);
-    e.location.set(value);
-    e.previousLocation.set(value);
-    e.offsetLocation.set(value);
-    e.scrollBody.useDuration(0).seek();
-    e.translate.to(value);
-  };
-  const drag = (displacement) => {
-    const e = api.internalEngine();
-    const projected = startLocation + e.axis.direction(displacement);
-    const edge = e.limit.constrain(projected);
-    const overflow = projected - edge;
-    const limit = Math.min(64, width * 0.06);
-    position(edge + Math.sign(overflow) * limit * (1 - Math.exp(-Math.abs(overflow) * 0.18 / limit)));
-    e.eventHandler.emit("scroll");
-  };
-  const restore = () => {
-    api.scrollTo(Math.min(startIndex, api.scrollSnapList().length - 1));
-  };
-  const end = (cancelled) => {
-    if (!owner)
-      return;
-    if (owner === "mouse")
-      root.style.cursor = previousCursor;
-    owner = null;
-    mouseButton = null;
-    const captured = pointerId;
-    pointerId = null;
-    if (captured !== null && root.hasPointerCapture(captured))
-      root.releasePointerCapture(captured);
-    const e = api.internalEngine();
-    const location = e.location.get();
-    const target = cancelled ? startIndex : resolveReleaseSnap2({
-      startIndex,
-      location,
-      displacement: location - startLocation,
-      snapPoints: e.scrollSnaps,
-      viewportWidth: width,
-      flickMinIndex
-    });
-    lastEnd = performance.now();
-    e.eventHandler.emit("pointerUp");
-    api.scrollTo(Math.min(target, api.scrollSnapList().length - 1));
-    if (e.target.get() === e.location.get())
-      e.eventHandler.emit("settle");
-  };
-  const cancel = () => {
-    if (owner)
-      end(true);
-  };
-  const begin = (kind, initialX) => {
-    if (owner || blocked() || performance.now() <= secondaryUntil)
-      return;
-    width = root.clientWidth;
-    if (width <= 0)
-      return;
-    startIndex = api.selectedScrollSnap();
-    startLocation = api.internalEngine().offsetLocation.get();
-    position(startLocation);
-    x = initialX;
-    owner = kind;
-    api.internalEngine().eventHandler.emit("pointerDown");
-  };
-  const secondary = () => {
-    secondaryUntil = performance.now() + 300;
-    const shouldRestore = owner !== null || performance.now() - lastEnd <= 300;
-    end(true);
-    if (shouldRestore)
-      restore();
-  };
-  const down = (event) => {
-    if (!(event.target instanceof Node) || !root.contains(event.target))
-      return;
-    if (event.target instanceof Element && event.target.closest("[data-atlas-viewport]") !== root)
-      return;
-    if (event.button === 2)
-      secondary();
-    if (!isPanButton(event.button) || event.target instanceof Element && event.target.closest("[data-no-drag], [role=separator]"))
-      return;
-    if (blocked() || owner)
-      return;
-    event.preventDefault();
-    begin("mouse", event.clientX);
-    if (owner === "mouse") {
-      mouseButton = event.button;
-      pointerId = event.pointerId;
-      root.setPointerCapture(event.pointerId);
-      previousCursor = root.style.cursor;
-      root.style.cursor = "grabbing";
-    }
-  };
-  const move = (event) => {
-    if (owner !== "mouse" || event.pointerId !== pointerId)
-      return;
-    if (blocked()) {
-      cancel();
-      return;
-    }
-    const mask = mouseButton === 1 ? 4 : mouseButton === 3 ? 8 : 16;
-    if (!(event.buttons & mask)) {
-      end(false);
-      return;
-    }
-    drag(event.clientX - x);
-  };
-  const up = (event) => {
-    if (owner === "mouse" && event.pointerId === pointerId && event.button === mouseButton) {
-      event.preventDefault();
-      end(false);
-    }
-  };
-  const auxclick = (event) => {
-    if (isPanButton(event.button) && event.target instanceof Element && !event.target.closest("[data-no-drag], [role=separator]"))
-      event.preventDefault();
-  };
-  const menu = (event) => {
-    if (event.target instanceof Node && root.contains(event.target))
-      secondary();
-  };
-  const scroll = () => {
-    root.scrollLeft = 0;
-    root.scrollTop = 0;
-  };
-  const reinit = () => cancel();
-  const pointerCancel = (event) => {
-    if (owner === "mouse" && event.pointerId === pointerId)
-      cancel();
-  };
-  window.addEventListener("pointerdown", down, true);
-  window.addEventListener("contextmenu", menu, true);
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", up);
-  root.addEventListener("pointercancel", pointerCancel);
-  root.addEventListener("lostpointercapture", pointerCancel);
-  window.addEventListener("blur", cancel);
-  root.addEventListener("scroll", scroll);
-  root.addEventListener("auxclick", auxclick);
-  api.on("reInit", reinit);
-  return {
-    gesture(event) {
-      if (disposed)
-        return;
-      if (![event.totalDx, event.totalDy, event.ts].every(Number.isFinite))
-        throw new Error("Invalid trackpad position or timestamp");
-      if (event.ts < lastGestureTime)
-        return;
-      lastGestureTime = event.ts;
-      if (event.fingers !== 3) {
-        if (owner === "trackpad")
-          cancel();
-        return;
-      }
-      if (blocked()) {
-        cancel();
-        return;
-      }
-      if (event.phase === "began") {
-        if (owner === "trackpad")
-          cancel();
-        begin("trackpad", 0);
-        if (owner === "trackpad")
-          drag(event.totalDx * width);
-      } else if (owner === "trackpad") {
-        if (event.phase === "changed")
-          drag(event.totalDx * width);
-        else if (event.phase === "ended") {
-          drag(event.totalDx * width);
-          end(false);
-        } else if (event.phase === "cancelled")
-          cancel();
-        else
-          throw new Error("Invalid trackpad phase");
-      }
-    },
-    cancel,
-    dispose() {
-      if (disposed)
-        return;
-      cancel();
-      disposed = true;
-      window.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("contextmenu", menu, true);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      root.removeEventListener("pointercancel", pointerCancel);
-      root.removeEventListener("lostpointercapture", pointerCancel);
-      window.removeEventListener("blur", cancel);
-      root.removeEventListener("scroll", scroll);
-      root.removeEventListener("auxclick", auxclick);
-      api.off("reInit", reinit);
     }
   };
 }
@@ -768,9 +763,7 @@ function createAtlas2(root, initial = {}) {
   const initialStyle = root.getAttribute("style");
   const initialPinned = root.getAttribute("data-atlas-navigation-pinned");
   const initialRail = root.getAttribute("data-atlas-reserve-leading-rail");
-  const hasFooter = () => [
-    ...root.querySelectorAll("[data-atlas-footer], [data-atlas-footer-navigation]")
-  ].some((node) => node.closest("[data-atlas]") === root && !node.hidden && getComputedStyle(node).display !== "none");
+  const hasFooter = () => [...root.querySelectorAll("[data-atlas-footer], [data-atlas-footer-navigation]")].some((node) => node.closest("[data-atlas]") === root && !node.hidden && getComputedStyle(node).display !== "none");
   let layout = applyLayout2(root, options, hasFooter());
   const track = root.querySelector("[data-atlas-track]");
   if (!track)

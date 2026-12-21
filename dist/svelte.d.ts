@@ -1,6 +1,6 @@
 import type { Action } from "svelte/action";
-import { type AtlasController, type AtlasOptions } from "./dom";
 import type { AtlasState } from "./core";
+import { type AtlasController, type AtlasOptions } from "./dom";
 export interface AtlasActionOptions extends AtlasOptions {
     onReady?: (atlas: AtlasController) => void;
     onStateChange?: (state: AtlasState) => void;

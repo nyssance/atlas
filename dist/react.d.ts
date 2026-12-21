@@ -1,6 +1,6 @@
 import { type HTMLAttributes, type ReactElement, type ReactNode } from "react";
-import { type AtlasController, type AtlasOptions } from "./dom";
 import type { AtlasState } from "./core";
+import { type AtlasController, type AtlasOptions } from "./dom";
 export declare function useAtlas(options?: AtlasOptions): {
     ref: (node: HTMLElement | null) => void;
     atlas: AtlasController | null;

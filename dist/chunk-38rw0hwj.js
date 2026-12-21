@@ -1,13 +1,6 @@
 // src/core.ts
 function resolveReleaseSnap2(input) {
-  const {
-    startIndex,
-    displacement,
-    location,
-    snapPoints,
-    viewportWidth,
-    flickMinIndex = 0
-  } = input;
+  const { startIndex, displacement, location, snapPoints, viewportWidth, flickMinIndex = 0 } = input;
   if (!snapPoints.length)
     throw new Error("Atlas requires at least one snap point");
   if (snapPoints.length === 1)

@@ -1,8 +1,8 @@
-import"./chunk-tzzt0w8k.js";
+import"./chunk-ka1sq4j5.js";
 import {
   createAtlas2
-} from "./chunk-81kyq93w.js";
-import"./chunk-rpz9r67m.js";
+} from "./chunk-2zv0z2z2.js";
+import"./chunk-38rw0hwj.js";
 
 // src/react.tsx
 import {
@@ -45,14 +45,7 @@ function useAtlas(options = {}) {
     state
   };
 }
-function Atlas({
-  options,
-  onReady,
-  onStateChange,
-  children,
-  footer,
-  ...props
-}) {
+function Atlas({ options, onReady, onStateChange, children, footer, ...props }) {
   const { ref, atlas, state } = useAtlas(options);
   useEffect(() => {
     if (atlas)

@@ -1,7 +1,7 @@
-import { createOverview, type AtlasOverviewOptions } from "./overview";
-import { paginationPages, type AtlasPaginationOptions } from "./pagination";
-import { type AtlasLayoutOptions } from "./layout";
 import type { AtlasState, TrackpadGesture } from "./core";
+import { type AtlasLayoutOptions } from "./layout";
+import { type AtlasOverviewOptions, createOverview } from "./overview";
+import { type AtlasPaginationOptions, paginationPages } from "./pagination";
 export interface AtlasOptions extends AtlasLayoutOptions {
     initialRegion?: string;
     overview?: boolean | AtlasOverviewOptions;

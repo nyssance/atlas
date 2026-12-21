@@ -1,18 +1,11 @@
-import"./chunk-tzzt0w8k.js";
+import"./chunk-ka1sq4j5.js";
 import {
   createAtlas2
-} from "./chunk-81kyq93w.js";
-import"./chunk-rpz9r67m.js";
+} from "./chunk-2zv0z2z2.js";
+import"./chunk-38rw0hwj.js";
 
 // src/angular.ts
-import {
-  afterNextRender,
-  DestroyRef,
-  ElementRef,
-  inject,
-  NgZone,
-  signal
-} from "@angular/core";
+import { afterNextRender, DestroyRef, ElementRef, inject, NgZone, signal } from "@angular/core";
 function injectAtlas(options = {}) {
   const element = inject(ElementRef);
   const destroyRef = inject(DestroyRef);

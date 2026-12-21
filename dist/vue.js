@@ -1,17 +1,11 @@
-import"./chunk-tzzt0w8k.js";
+import"./chunk-ka1sq4j5.js";
 import {
   createAtlas2
-} from "./chunk-81kyq93w.js";
-import"./chunk-rpz9r67m.js";
+} from "./chunk-2zv0z2z2.js";
+import"./chunk-38rw0hwj.js";
 
 // src/vue.ts
-import {
-  onMounted,
-  onBeforeUnmount,
-  shallowRef,
-  watch,
-  watchEffect
-} from "vue";
+import { onBeforeUnmount, onMounted, shallowRef, watch, watchEffect } from "vue";
 function useAtlas(root, options = () => ({})) {
   const atlas = shallowRef(null);
   const state = shallowRef({

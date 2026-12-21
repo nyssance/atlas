@@ -48,10 +48,7 @@ function resolveAtlasWidths2(input) {
   const fullOf = (isFirst) => Math.max(MIN_BLOCK_WIDTH2, isFirst ? firstScreen : laterScreen);
   const halfOf = (isFirst) => Math.max(MIN_BLOCK_WIDTH2, Math.floor((isFirst ? firstScreen : laterScreen) / 2));
   let preview = 0;
-  const rest = [
-    "chat",
-    ...Array.from({ length: input.sidePaneCount }, () => "pane")
-  ];
+  const rest = ["chat", ...Array.from({ length: input.sidePaneCount }, () => "pane")];
   let restStartScreen = 0;
   let chatSharingWithPreview = 0;
   if (input.previewVisible) {
