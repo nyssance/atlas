@@ -52,8 +52,8 @@ describe("Desktop station geometry", () => {
       expect(
         await readVisibleStation(
           {
-            isVisible: async () => visible!,
-            isMinimized: async () => minimized!,
+            isVisible: () => Promise.resolve(visible),
+            isMinimized: () => Promise.resolve(minimized),
             innerPosition: fail
           },
           { getBoundingClientRect: fail },
@@ -68,9 +68,9 @@ describe("Desktop station geometry", () => {
     expect(
       await readVisibleStation(
         {
-          isVisible: async () => true,
-          isMinimized: async () => false,
-          innerPosition: async () => ({ x: 100, y: 200 })
+          isVisible: () => Promise.resolve(true),
+          isMinimized: () => Promise.resolve(false),
+          innerPosition: () => Promise.resolve({ x: 100, y: 200 })
         },
         { getBoundingClientRect: () => rect },
         2,

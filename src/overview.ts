@@ -89,9 +89,9 @@ export function createOverview(controller: AtlasController, options: () => boole
           const button = document.createElement("button")
           button.type = "button"
           button.dataset.atlasOverviewTarget = idOf(node)
-          button.setAttribute("aria-label", state!.regions[index]!.label)
+          button.setAttribute("aria-label", state!.regions[index].label)
           button.style.cssText = `left:${box.left - bounds.left}px;top:${box.top - bounds.top}px;width:${box.width}px;height:${box.height}px`
-          button.textContent = state!.regions[index]!.label
+          button.textContent = state!.regions[index].label
           button.onclick = () => exit(idOf(node))
           return button
         })

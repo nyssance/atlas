@@ -159,7 +159,7 @@ export function resolveAtlasBlocks<Name extends string>(input: {
   const { blocks } = input
   let width = input.screen
   for (let index = 0; index < blocks.length;) {
-    const first = blocks[index]!
+    const first = blocks[index]
     const second = blocks[index + 1]
     if (second) {
       const firstWidth = first.width || (second.width ? width - second.width : Math.floor(width / 2))

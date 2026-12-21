@@ -173,7 +173,7 @@ export function createAtlas(root: HTMLElement, initial: AtlasOptions = {}): Atla
   )
   const idsAt = (index: number) =>
     (api.internalEngine().slideRegistry[index] ?? []).flatMap((i) =>
-      nodes[i]?.dataset.atlasRegion ? [nodes[i].dataset.atlasRegion!] : []
+      nodes[i]?.dataset.atlasRegion ? [nodes[i].dataset.atlasRegion] : []
     )
   let state: AtlasState = {
     activeRegion: null,
@@ -415,7 +415,7 @@ export function createAtlas(root: HTMLElement, initial: AtlasOptions = {}): Atla
         ["data-atlas-reserve-leading-rail", initialRail]
       ]) {
         if (value === null) root.removeAttribute(key!)
-        else root.setAttribute(key!, value!)
+        else root.setAttribute(key!, value)
       }
       for (const [node, attributes] of original) {
         node.inert = attributes.inert

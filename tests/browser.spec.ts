@@ -123,7 +123,7 @@ test("native source disconnect, reconnect and delayed cleanup", async ({ page })
     const stop = connectTrackpad(
       atlas,
       {
-        available: async () => available,
+        available: () => Promise.resolve(available),
         subscribe: () =>
           new Promise((resolve) => {
             finish = resolve

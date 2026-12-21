@@ -3,7 +3,7 @@ for (const direction of ["ltr", "rtl"] as const) {
   test(`leading rail, station clipping and fixed bottom ${direction}`, async ({ page }) => {
     await page.goto("/")
     await page.waitForFunction(() => window.atlas)
-    await page.evaluate(async (direction) => {
+    await page.evaluate((direction) => {
       // Served fixture exports built package helpers, never its source files.
       window.atlas.update({
         direction,

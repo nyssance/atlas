@@ -68,7 +68,7 @@ export function attachPagination(
         ...pages.map((page, index) => {
           const button = document.createElement("button")
           button.type = "button"
-          button.setAttribute("aria-label", labels[index]!)
+          button.setAttribute("aria-label", labels[index])
           button.append(document.createElement("span"))
           button.firstElementChild!.setAttribute("aria-hidden", "true")
           button.onclick = () => controller.goToSnap(page.snap)
@@ -87,7 +87,7 @@ export function attachPagination(
             if (target === null) return
             event.preventDefault()
             event.stopPropagation()
-            controller.goToSnap(pages[target]!.snap)
+            controller.goToSnap(pages[target].snap)
             ;(nav.children[target] as HTMLElement).focus({
               preventScroll: true
             })
@@ -97,7 +97,7 @@ export function attachPagination(
       )
     }
     pages.forEach((page, index) => {
-      const button = nav.children[index]!
+      const button = nav.children[index]
       if (active && page.regions.includes(active)) button.setAttribute("aria-current", "page")
       else button.removeAttribute("aria-current")
     })
