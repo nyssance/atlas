@@ -17,16 +17,9 @@ Import `@nyssance/atlas/styles.css` once. Give the viewport a bounded height (fo
 ## DOM
 
 ```html
-<div
-  data-atlas-layout="navigation"
-  tabindex="0"
-  role="group"
-  aria-label="Workspace"
->
+<div data-atlas-layout="navigation" tabindex="0" role="group" aria-label="Workspace">
   <div data-atlas-track>
-    <section data-atlas-region="leading" data-atlas-leading>
-      Leading screen
-    </section>
+    <section data-atlas-region="leading" data-atlas-leading>Leading screen</section>
     <nav data-atlas-navigation>
       <div data-atlas-navigation-surface>Persistent navigation</div>
     </nav>
@@ -36,18 +29,16 @@ Import `@nyssance/atlas/styles.css` once. Give the viewport a bounded height (fo
 ```
 
 ```ts
-import { createAtlas } from "@nyssance/atlas/dom";
+import { createAtlas } from "@nyssance/atlas/dom"
 const atlas = createAtlas(element, {
   initialRegion: "workspace",
-  flickMinIndex: 1,
-});
-const unsubscribe = atlas.subscribe((state) =>
-  console.log(state.activeRegion, state.moving),
-);
-atlas.goTo("leading");
+  flickMinIndex: 1
+})
+const unsubscribe = atlas.subscribe((state) => console.log(state.activeRegion, state.moving))
+atlas.goTo("leading")
 // Cleanup on unmount:
-unsubscribe();
-atlas.destroy();
+unsubscribe()
+atlas.destroy()
 ```
 
 Every region needs a unique stable ID. The navigation node remains mounted and moves from the left of the workspace to the right of the leading screen. Multiple work regions are allowed. Set `--atlas-region-width` per region and pass `navigationWidth` for the shared navigation. `flickMinIndex: 1` requires dragging more than halfway into the leading screen; `0` allows a 15% flick into it. Two-finger wheel scrolling remains owned by content. Middle-button dragging and root-focused arrow/Home/End navigation are available without a trackpad. Inactive regions become inert; navigation stays interactive. Honor `state.moving` when positioning native child webviews.
@@ -58,19 +49,19 @@ Mouse panning is configured through `panButton: "middle" | "side"`, defaulting t
 
 Defaults derive from ALwith Desktop’s shell geometry, in CSS pixels. Panes contribute 3px on each inline side: adjacent panes give 3+3=6px, and the outer shell adds 3px to a 3px edge pane. Atlas owns these gaps. The top inset is 32px; the bottom is 32px when page dots or a business footer are visible, otherwise twice the gutter (6px). Pass options through any adapter; changes preserve the active region and mounted content.
 
-| Option               | Default   | Behavior                                                                                              |
-| -------------------- | --------- | ----------------------------------------------------------------------------------------------------- |
-| `insetTop`           | 32        | Top inset and optional host toolbar slot                                                              |
-| `insetBottom`        | automatic | 32px with a footer; otherwise twice gutter; explicit values override it                               |
+| Option               | Default   | Behavior                                                                                                |
+| -------------------- | --------- | ------------------------------------------------------------------------------------------------------- |
+| `insetTop`           | 32        | Top inset and optional host toolbar slot                                                                |
+| `insetBottom`        | automatic | 32px with a footer; otherwise twice gutter; explicit values override it                                 |
 | `gutter`             | 3         | Shared fixed viewport margin and each region’s half-gap: 0, or at least 3; 6 produces 12px visible gaps |
-| `surfaceRadius`      | 14        | Radius of `[data-atlas-surface]` inside a region; 0 removes rounding without changing gutters         |
-| `navigationWidth`    | 248       | Shared navigation, including gutters                                                                  |
-| `navigationPinned`   | true      | Reserve navigation beside the workspace                                                               |
-| `hoverNavigation`    | true      | When unpinned, reveal the same navigation at the start edge                                           |
-| `leadingRailWidth`   | 176       | Optional leading-screen directory rail                                                                |
-| `reserveLeadingRail` | false     | Reserve inline-start space for that rail; ALwith U uses true with width 52                            |
-| `trailingWidth`      | 264       | Width of a `data-atlas-trailing` region                                                               |
-| `stationClearance`   | 192       | Scroll clearance above the fixed station slot                                                         |
+| `surfaceRadius`      | 14        | Radius of `[data-atlas-surface]` inside a region; 0 removes rounding without changing gutters           |
+| `navigationWidth`    | 248       | Shared navigation, including gutters                                                                    |
+| `navigationPinned`   | true      | Reserve navigation beside the workspace                                                                 |
+| `hoverNavigation`    | true      | When unpinned, reveal the same navigation at the start edge                                             |
+| `leadingRailWidth`   | 176       | Optional leading-screen directory rail                                                                  |
+| `reserveLeadingRail` | false     | Reserve inline-start space for that rail; ALwith U uses true with width 52                              |
+| `trailingWidth`      | 264       | Width of a `data-atlas-trailing` region                                                                 |
+| `stationClearance`   | 192       | Scroll clearance above the fixed station slot                                                           |
 
 `gutter` is one shared layout value, not two independently configured margins. The viewport margin stays fixed while region half-gaps move with the track. For example, `atlas.update({ gutter: 6 })` sets both to 6px, creating 12px between adjacent surfaces with their shared boundary at the center. Setting `gutter: 0` removes those gaps. A gutter between 0 and 3 is refused: the leading region and the navigation overflow the viewport by one gutter, and regions that overflow it by no more than 2px share a snap. An explicit `insetBottom` stays unchanged when gutter changes; set it to `undefined` to restore automatic footer spacing. Navigation width still includes its gutters. Content padding belongs to the region's inner content and is never changed by `gutter`.
 
@@ -101,14 +92,14 @@ All adapters own the same controller lifecycle and preserve child nodes across n
 ### React
 
 ```tsx
-import { Atlas, AtlasRegion, AtlasNavigation } from "@nyssance/atlas/react";
-<Atlas options={{ initialRegion: "workspace" }} data-atlas-layout="navigation">
+import { Atlas, AtlasNavigation, AtlasRegion } from "@nyssance/atlas/react"
+;<Atlas options={{ initialRegion: "workspace" }} data-atlas-layout="navigation">
   <AtlasRegion id="leading" data-atlas-leading>
     Leading
   </AtlasRegion>
   <AtlasNavigation>Navigation</AtlasNavigation>
   <AtlasRegion id="workspace">Workspace</AtlasRegion>
-</Atlas>;
+</Atlas>
 ```
 
 `useAtlas(options)` returns `{ ref, atlas, state }` for applications that render their own containers. Attach `ref` to the viewport containing `data-atlas-track`. Options update without remounting. `initialRegion` applies only on mount; use `goTo` for later navigation.
@@ -116,10 +107,10 @@ import { Atlas, AtlasRegion, AtlasNavigation } from "@nyssance/atlas/react";
 ### Vue
 
 ```ts
-import { ref } from "vue";
-import { useAtlas } from "@nyssance/atlas/vue";
-const root = ref<HTMLElement | null>(null);
-const { atlas, state } = useAtlas(root, () => ({ initialRegion: "workspace" }));
+import { useAtlas } from "@nyssance/atlas/vue"
+import { ref } from "vue"
+const root = ref<HTMLElement | null>(null)
+const { atlas, state } = useAtlas(root, () => ({ initialRegion: "workspace" }))
 ```
 
 Bind `ref="root"` to the same DOM structure shown above. The second argument is a reactive options getter. Mount/unmount and changing roots clean up their controller.
@@ -128,13 +119,13 @@ Bind `ref="root"` to the same DOM structure shown above. The second argument is 
 
 ```svelte
 <script>
-  import { atlas } from "@nyssance/atlas/svelte";
+  import { atlas } from "@nyssance/atlas/svelte"
 </script>
 
 <div
   use:atlas={{
     initialRegion: "workspace",
-    onReady: (controller) => console.log(controller),
+    onReady: (controller) => console.log(controller)
   }}
 >
   <div data-atlas-track><!-- regions --></div>
@@ -156,10 +147,10 @@ The component host is the viewport; its template contains `data-atlas-track`. Th
 ## Tauri
 
 ```ts
-import { connectTrackpad } from "@nyssance/atlas/dom";
-import { tauriTrackpad } from "@nyssance/atlas/tauri";
-const stop = connectTrackpad(atlas, tauriTrackpad(), reportError);
-atlas.update({ trackpadEnabled: savedPreference });
+import { connectTrackpad } from "@nyssance/atlas/dom"
+import { tauriTrackpad } from "@nyssance/atlas/tauri"
+const stop = connectTrackpad(atlas, tauriTrackpad(), reportError)
+atlas.update({ trackpadEnabled: savedPreference })
 ```
 
 The native bridge is distributed independently on crates.io as `atlas-tauri`. Cargo resolves it without Bun, npm or a `node_modules` directory:

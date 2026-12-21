@@ -1,5 +1,5 @@
-import { defineConfig } from "vite";
-import { compile } from "svelte/compiler";
+import { compile } from "svelte/compiler"
+import { defineConfig } from "vite"
 export default defineConfig({
   root: "examples",
   publicDir: false,
@@ -8,12 +8,12 @@ export default defineConfig({
     {
       name: "atlas-svelte-fixture",
       transform(code, id) {
-        if (!id.endsWith(".svelte")) return;
-        const result = compile(code, { filename: id, generate: "client" });
-        return { code: result.js.code, map: result.js.map };
-      },
-    },
+        if (!id.endsWith(".svelte")) return
+        const result = compile(code, { filename: id, generate: "client" })
+        return { code: result.js.code, map: result.js.map }
+      }
+    }
   ],
   server: { host: "127.0.0.1", port: 6198, strictPort: true },
-  resolve: { conditions: ["browser"] },
-});
+  resolve: { conditions: ["browser"] }
+})

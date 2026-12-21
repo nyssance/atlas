@@ -1,0 +1,6 @@
+{
+  "extends": "@nyssance/tsconfig",
+  "compilerOptions": {
+    "types": ["vite/client"]
+  }
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { atlas } from "../dist/svelte";
-  import type { AtlasController } from "../dist/dom";
-  let { ready }: { ready: (controller: AtlasController) => void } = $props();
+  import type { AtlasController } from "../dist/dom"
+  import { atlas } from "../dist/svelte"
+  let { ready }: { ready: (controller: AtlasController) => void } = $props()
 </script>
 
 <div

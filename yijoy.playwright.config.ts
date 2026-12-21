@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig } from "@playwright/test"
 export default defineConfig({
   testDir: "integration",
   testMatch: "*.spec.ts",
@@ -7,6 +7,6 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:6201",
     viewport: { width: 1440, height: 900 },
     screenshot: "only-on-failure",
-    trace: "retain-on-failure",
-  },
-});
+    trace: "retain-on-failure"
+  }
+})
