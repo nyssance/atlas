@@ -213,6 +213,15 @@
   border-color: var(--ring, currentColor);
   color: var(--foreground, CanvasText);
 }
+[data-atlas-overview-overlay] > button[data-atlas-movable] {
+  cursor: grab;
+  touch-action: none;
+}
+[data-atlas-overview-overlay] > button[data-atlas-dragging] {
+  border-color: var(--ring, currentColor);
+  cursor: grabbing;
+  z-index: 1;
+}
 
 /* Hosts place their status content here; page dots share the same fixed row. */
 [data-atlas-footer] {

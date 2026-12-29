@@ -41,6 +41,10 @@ export interface AtlasController {
     readonly track: HTMLElement;
     getGeometry(): AtlasGeometry;
     getPagination(): ReturnType<typeof paginationPages>;
+    /** Region IDs in their current order. */
+    getOrder(): string[];
+    /** Place a region at `index` of `getOrder()`. Hosts that render the regions reorder their own data instead. */
+    move(region: string, index: number): void;
     goToSnap(index: number, options?: {
         instant?: boolean;
     }): void;
@@ -69,5 +73,5 @@ export declare function createAtlas(root: HTMLElement, initial?: AtlasOptions): 
 /** Shared device lifecycle for desktop hosts. Missing hardware never enables input. */
 export declare function observeTrackpad(source: import("./core").TrackpadSource, onAvailability: (available: boolean) => void, onError: (error: unknown) => void, intervalMs?: number): () => void;
 export declare function connectTrackpad(controller: AtlasController, source: import("./core").TrackpadSource, onError: (error: unknown) => void, onAvailability?: (available: boolean) => void): () => void;
-export type { AtlasOverviewOptions, AtlasOverviewState } from "./overview";
+export type { AtlasOverviewOptions, AtlasOverviewState, AtlasReorder } from "./overview";
 export type { AtlasPaginationOptions } from "./pagination";

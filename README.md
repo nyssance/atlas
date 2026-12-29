@@ -247,6 +247,17 @@ this feature. Labels and visual-panel selectors can be supplied through
 separate snap markers and nested content panels. Such visual panels use
 `data-atlas-overview-region` when they are not navigation regions themselves.
 
+Set `overview: { reorder: true }` to let people rearrange regions in the overview:
+drag a thumbnail onto its neighbours, or focus it and press Alt+Arrow. Atlas moves
+the region element and keeps the active region. A host that renders the regions
+from its own data passes a function instead, `reorder: ({ id, index, order }) => …`,
+and renders the new order itself; Atlas then leaves the elements alone. A region
+trades places only with the movable regions beside it: leading and trailing
+screens, the navigation, and any region marked `data-atlas-reorder="false"` stay
+put. Escape cancels a drag. `controller.getOrder()` returns the region IDs in
+order, `controller.move(id, index)` places one outside the overview, and each
+entry of the overview state's `regions` reports `movable` for host-drawn thumbnails.
+
 Applications with business status bars can supply `pagination.container` (an
 element or a function returning one) to mount the default navigation in that bar.
 A completely custom renderer uses `pagination: false` and the controller's

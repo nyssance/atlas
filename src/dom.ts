@@ -46,6 +46,10 @@ export interface AtlasController {
   readonly track: HTMLElement
   getGeometry(): AtlasGeometry
   getPagination(): ReturnType<typeof paginationPages>
+  /** Region IDs in their current order. */
+  getOrder(): string[]
+  /** Place a region at `index` of `getOrder()`. Hosts that render the regions reorder their own data instead. */
+  move(region: string, index: number): void
   goToSnap(index: number, options?: { instant?: boolean }): void
   on(event: AtlasEvent, listener: () => void): AtlasController
   off(event: AtlasEvent, listener: () => void): AtlasController
@@ -292,6 +296,21 @@ export function createAtlas(root: HTMLElement, initial: AtlasOptions = {}): Atla
     },
     getPagination() {
       return paginationPages(controller.getGeometry())
+    },
+    getOrder: () => readRegions().flatMap((node) => (node.dataset.atlasRegion ? [node.dataset.atlasRegion] : [])),
+    move(region, index) {
+      if (disposed) throw new Error("Atlas is destroyed")
+      const regions = readRegions().filter((node) => node.dataset.atlasRegion)
+      const node = regions.find((node) => node.dataset.atlasRegion === region)
+      if (!node) throw new Error(`Unknown Atlas region: ${region}`)
+      const rest = regions.filter((other) => other !== node)
+      if (!Number.isInteger(index) || index < 0 || index > rest.length)
+        throw new RangeError(`Atlas region index out of range: ${index}`)
+      if (regions.indexOf(node) === index) return
+      if (index < rest.length) rest[index].before(node)
+      else rest[index - 1].after(node)
+      // The region observer rebuilds on its own; a suspended track rebuilds when it resumes.
+      if (!suspended && options.watchRegions === false) api.reInit()
     },
     root,
     track,
@@ -541,5 +560,5 @@ export function connectTrackpad(
   }
 }
 
-export type { AtlasOverviewOptions, AtlasOverviewState } from "./overview"
+export type { AtlasOverviewOptions, AtlasOverviewState, AtlasReorder } from "./overview"
 export type { AtlasPaginationOptions } from "./pagination"

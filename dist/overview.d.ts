@@ -7,7 +7,15 @@ export interface AtlasOverviewState {
         id: string;
         width: number;
         label: string;
+        movable: boolean;
     }[];
+}
+export interface AtlasReorder {
+    id: string;
+    /** The region's new place in `order`. */
+    index: number;
+    /** Every region ID, in the order the move asks for. */
+    order: string[];
 }
 export interface AtlasOverviewOptions {
     label?: string;
@@ -19,6 +27,9 @@ export interface AtlasOverviewOptions {
     renderOverlay?: boolean;
     /** A host footer outside the Atlas root, such as a business status bar. */
     footer?: HTMLElement | null | (() => HTMLElement | null);
+    /** Thumbnails can be dragged to a new place. `true` moves the region element; a host that
+     * renders the regions passes a function and reorders its own data. */
+    reorder?: boolean | ((move: AtlasReorder) => void);
 }
 /** Live thumbnails reuse the mounted track, never screenshots or duplicate views. */
 export declare function createOverview(controller: AtlasController, options: () => boolean | AtlasOverviewOptions): {

@@ -497,8 +497,136 @@ function createOverview(controller, options) {
     return [...nodes].filter((node) => node instanceof HTMLElement && node.offsetWidth > 0);
   };
   const idOf = (node) => node.dataset.atlasRegion ?? node.dataset.atlasOverviewRegion ?? (node.hasAttribute("data-atlas-navigation") ? "navigation" : "");
+  const movable = (node) => !!node.dataset.atlasRegion && node.dataset.atlasReorder !== "false" && !node.hasAttribute("data-atlas-leading") && !node.hasAttribute("data-atlas-trailing") && !node.hasAttribute("data-atlas-navigation");
+  const runOf = (node) => {
+    const config = options();
+    if (typeof config !== "object" || !config.reorder || !movable(node))
+      return [];
+    const all = elements();
+    const joins = (other) => !!other && movable(other) && other.parentElement === node.parentElement;
+    let start = all.indexOf(node);
+    let end = start;
+    while (joins(all[start - 1]))
+      start--;
+    while (joins(all[end + 1]))
+      end++;
+    return all.slice(start, end + 1);
+  };
+  const place = (node, run, to) => {
+    const config = options();
+    const id = idOf(node);
+    const rest = run.filter((other) => other !== node);
+    const order = controller.getOrder().filter((other) => other !== id);
+    const index = to < rest.length ? order.indexOf(idOf(rest[to])) : order.indexOf(idOf(rest[to - 1])) + 1;
+    order.splice(index, 0, id);
+    if (typeof config === "object" && typeof config.reorder === "function")
+      config.reorder({ id, index, order });
+    else
+      controller.move(id, index);
+    schedule();
+  };
+  let drag = null;
+  let dragged = false;
+  const press = (event, node, button) => {
+    dragged = false;
+    if (event.button !== 0 || !event.isPrimary || drag)
+      return;
+    const run = runOf(node);
+    if (run.length < 2)
+      return;
+    const from = run.indexOf(node);
+    const boxes = run.map((item) => item.getBoundingClientRect());
+    const buttons = run.map((item) => [...overlay.children].find((child) => child instanceof HTMLElement && child.dataset.atlasOverviewTarget === idOf(item)));
+    const scale = state.scale;
+    const forward = boxes[1].left > boxes[0].left ? 1 : -1;
+    const span = boxes[from].width + (forward > 0 ? boxes[1].left - boxes[0].right : boxes[0].left - boxes[1].right);
+    const low = Math.min(...boxes.map((box) => box.left)) - boxes[from].left;
+    const high = Math.max(...boxes.map((box) => box.right)) - boxes[from].right;
+    const center = (box) => box.left + box.width / 2;
+    const styles = run.map((item) => ({
+      translate: item.style.translate,
+      transition: item.style.transition,
+      zIndex: item.style.zIndex
+    }));
+    const shift = (index, x) => {
+      run[index].style.translate = x ? `${x / scale}px 0` : styles[index].translate;
+      if (buttons[index])
+        buttons[index].style.translate = x ? `${x}px 0` : "";
+    };
+    let to = from;
+    let active = false;
+    const move = (moved) => {
+      const x = Math.max(low, Math.min(high, moved.clientX - event.clientX));
+      if (!active) {
+        if (Math.abs(moved.clientX - event.clientX) < 4)
+          return;
+        active = true;
+        dragged = true;
+        button.dataset.atlasDragging = "";
+        run[from].style.zIndex = "1";
+        if (!root.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches)
+          run.forEach((item, index) => {
+            if (index === from)
+              return;
+            item.style.transition = "translate 180ms ease";
+            if (buttons[index])
+              buttons[index].style.transition = "translate 180ms ease";
+          });
+      }
+      const half = boxes[from].width / 2;
+      const at = center(boxes[from]) + x;
+      to = from + boxes.filter((box, index) => index > from && forward * (at - center(box)) + half > 0).length - boxes.filter((box, index) => index < from && forward * (center(box) - at) + half > 0).length;
+      run.forEach((_, index) => {
+        if (index === from)
+          shift(index, x);
+        else if (index > from && index <= to)
+          shift(index, -forward * span);
+        else if (index < from && index >= to)
+          shift(index, forward * span);
+        else
+          shift(index, 0);
+      });
+    };
+    const end = (commit) => {
+      drag = null;
+      button.removeEventListener("pointermove", move);
+      button.removeEventListener("pointerup", up);
+      button.removeEventListener("pointercancel", cancel);
+      if (button.hasPointerCapture(event.pointerId))
+        button.releasePointerCapture(event.pointerId);
+      delete button.dataset.atlasDragging;
+      run.forEach((item, index) => {
+        Object.assign(item.style, styles[index]);
+        if (buttons[index])
+          buttons[index].style.translate = buttons[index].style.transition = "";
+      });
+      if (commit && active && to !== from)
+        place(node, run, to);
+      else
+        schedule();
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    drag = cancel;
+    button.setPointerCapture(event.pointerId);
+    button.addEventListener("pointermove", move);
+    button.addEventListener("pointerup", up);
+    button.addEventListener("pointercancel", cancel);
+  };
+  const nudge = (event, node) => {
+    if (!event.altKey || event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+      return;
+    const run = runOf(node);
+    const to = run.indexOf(node) + (event.key === "ArrowRight" ? 1 : -1) * (root.dir === "rtl" ? -1 : 1);
+    if (to < 0 || to >= run.length)
+      return;
+    event.preventDefault();
+    place(node, run, to);
+  };
   const measure = () => {
     if (!state)
+      return;
+    if (drag)
       return;
     const config = options();
     const width = track.scrollWidth;
@@ -517,6 +645,7 @@ function createOverview(controller, options) {
         const id = idOf(node);
         return {
           id,
+          movable: runOf(node).length > 1,
           width: node.offsetWidth * scale,
           label: typeof config === "object" ? config.regionLabel?.(id) ?? node.getAttribute("aria-label") ?? id : node.getAttribute("aria-label") ?? id
         };
@@ -533,7 +662,17 @@ function createOverview(controller, options) {
         button.setAttribute("aria-label", state.regions[index].label);
         button.style.cssText = `left:${box.left - bounds.left}px;top:${box.top - bounds.top}px;width:${box.width}px;height:${box.height}px`;
         button.textContent = state.regions[index].label;
-        button.onclick = () => exit(idOf(node));
+        button.onclick = () => {
+          if (dragged)
+            dragged = false;
+          else
+            exit(idOf(node));
+        };
+        if (state.regions[index].movable) {
+          button.dataset.atlasMovable = "";
+          button.onpointerdown = (event) => press(event, node, button);
+          button.onkeydown = (event) => nudge(event, node);
+        }
         return button;
       }));
       if (focused)
@@ -549,7 +688,10 @@ function createOverview(controller, options) {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      exit();
+      if (drag)
+        drag();
+      else
+        exit();
     }
   };
   const enter = () => {
@@ -588,9 +730,9 @@ function createOverview(controller, options) {
   const exit = (id) => {
     if (!state)
       return;
-    const geometry = controller.getGeometry();
-    const index = id ? geometry.regions.findIndex((node) => node.dataset.atlasRegion === id) : -1;
-    const snap = index < 0 ? geometry.selected : geometry.groups.findIndex((group) => group.includes(index));
+    drag?.();
+    const target = id && controller.getOrder().includes(id) ? id : controller.getState().activeRegion;
+    const selected = controller.getGeometry().selected;
     cancelAnimationFrame(frame);
     observer?.disconnect();
     mutation?.disconnect();
@@ -602,9 +744,9 @@ function createOverview(controller, options) {
     track.style.transition = transition;
     track.style.transformOrigin = origin;
     state = null;
-    controller.resume(snap < 0 ? geometry.selected : snap);
-    if (id && controller.getGeometry().regions.some((node) => node.dataset.atlasRegion === id))
-      controller.goTo(id, { instant: true });
+    controller.resume(target ? undefined : selected);
+    if (target && controller.getOrder().includes(target))
+      controller.goTo(target, { instant: true });
     notify();
     if (focus?.isConnected && !focus.closest("[inert]"))
       focus.focus({ preventScroll: true });
@@ -952,6 +1094,26 @@ function createAtlas2(root, initial = {}) {
     },
     getPagination() {
       return paginationPages(controller.getGeometry());
+    },
+    getOrder: () => readRegions().flatMap((node) => node.dataset.atlasRegion ? [node.dataset.atlasRegion] : []),
+    move(region, index) {
+      if (disposed)
+        throw new Error("Atlas is destroyed");
+      const regions = readRegions().filter((node) => node.dataset.atlasRegion);
+      const node = regions.find((node) => node.dataset.atlasRegion === region);
+      if (!node)
+        throw new Error(`Unknown Atlas region: ${region}`);
+      const rest = regions.filter((other) => other !== node);
+      if (!Number.isInteger(index) || index < 0 || index > rest.length)
+        throw new RangeError(`Atlas region index out of range: ${index}`);
+      if (regions.indexOf(node) === index)
+        return;
+      if (index < rest.length)
+        rest[index].before(node);
+      else
+        rest[index - 1].after(node);
+      if (!suspended && options.watchRegions === false)
+        api.reInit();
     },
     root,
     track,
