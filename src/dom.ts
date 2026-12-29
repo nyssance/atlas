@@ -560,5 +560,12 @@ export function connectTrackpad(
   }
 }
 
-export type { AtlasOverviewOptions, AtlasOverviewState, AtlasReorder } from "./overview"
+export type {
+  AtlasDrop,
+  AtlasDropOptions,
+  AtlasDropZone,
+  AtlasOverviewOptions,
+  AtlasOverviewState,
+  AtlasReorder
+} from "./overview"
 export type { AtlasPaginationOptions } from "./pagination"

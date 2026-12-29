@@ -73,5 +73,5 @@ export declare function createAtlas(root: HTMLElement, initial?: AtlasOptions): 
 /** Shared device lifecycle for desktop hosts. Missing hardware never enables input. */
 export declare function observeTrackpad(source: import("./core").TrackpadSource, onAvailability: (available: boolean) => void, onError: (error: unknown) => void, intervalMs?: number): () => void;
 export declare function connectTrackpad(controller: AtlasController, source: import("./core").TrackpadSource, onError: (error: unknown) => void, onAvailability?: (available: boolean) => void): () => void;
-export type { AtlasOverviewOptions, AtlasOverviewState, AtlasReorder } from "./overview";
+export type { AtlasDrop, AtlasDropOptions, AtlasDropZone, AtlasOverviewOptions, AtlasOverviewState, AtlasReorder } from "./overview";
 export type { AtlasPaginationOptions } from "./pagination";

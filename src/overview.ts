@@ -13,6 +13,21 @@ export interface AtlasReorder {
   /** Every region ID, in the order the move asks for. */
   order: string[]
 }
+/** Where on a thumbnail a dragged one lands: either side in layout direction, or in its place. */
+export type AtlasDropZone = "start" | "end" | "swap"
+export interface AtlasDrop {
+  from: string
+  to: string
+  zone: AtlasDropZone
+}
+export interface AtlasDropOptions {
+  /** The zones `to` offers while `from` is dragged. A thumbnail that offers none is no destination. */
+  zones: (from: string, to: string) => readonly AtlasDropZone[]
+  /** The host changes its own layout; Atlas animates every surface to where it lands. */
+  onDrop: (drop: AtlasDrop) => void
+  /** Text shown over the zone under the pointer. */
+  label?: (zone: AtlasDropZone) => string
+}
 export interface AtlasOverviewOptions {
   label?: string
   /** Visual panels when navigation uses separate snap markers. */
@@ -26,6 +41,9 @@ export interface AtlasOverviewOptions {
   /** Thumbnails can be dragged to a new place. `true` moves the region element; a host that
    * renders the regions passes a function and reorders its own data. */
   reorder?: boolean | ((move: AtlasReorder) => void)
+  /** Thumbnails can be dropped on one another, for layouts a plain order does not describe:
+   * trading two places, or joining another region's screen on one side. Not with `reorder`. */
+  drop?: AtlasDropOptions
 }
 /** Live thumbnails reuse the mounted track, never screenshots or duplicate views. */
 export function createOverview(controller: AtlasController, options: () => boolean | AtlasOverviewOptions) {
@@ -87,9 +105,161 @@ export function createOverview(controller: AtlasController, options: () => boole
   }
   let drag: (() => void) | null = null
   let dragged = false
+  const reduced = () => root.ownerDocument.defaultView!.matchMedia("(prefers-reduced-motion: reduce)").matches
+  const dropOptions = () => {
+    const config = options()
+    if (typeof config !== "object" || !config.drop) return null
+    if (config.reorder) throw new Error("Atlas overview takes either reorder or drop")
+    return config.drop
+  }
+  const offers = (node: HTMLElement) => {
+    const drop = dropOptions()
+    const id = idOf(node)
+    return !!drop && !!id && elements().some((other) => other !== node && drop.zones(id, idOf(other)).length > 0)
+  }
+  // The plate a region is drawn on. It is what a drag carries; the region keeps its place in the track.
+  const surfaceOf = (node: HTMLElement) => node.querySelector<HTMLElement>(":scope > [data-atlas-surface]")
+  const motions = new WeakMap<HTMLElement, Animation>()
+  const settle = (surface: HTMLElement, from: DOMRect) => {
+    motions.get(surface)?.cancel()
+    if (!surface.isConnected || !surface.offsetWidth || reduced()) return
+    const to = surface.getBoundingClientRect()
+    if (to.width < 1 || to.height < 1) return
+    const scale = to.width / surface.offsetWidth
+    const dx = (from.left + from.width / 2 - to.left - to.width / 2) / scale
+    const dy = (from.top + from.height / 2 - to.top - to.height / 2) / scale
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(from.width - to.width) < 1) return
+    const animation = surface.animate(
+      [
+        { transform: `translate(${dx}px,${dy}px) scale(${from.width / to.width},${from.height / to.height})` },
+        { transform: "none" }
+      ],
+      { duration: 240, easing: "cubic-bezier(.2,.75,.25,1)" }
+    )
+    motions.set(surface, animation)
+    animation.onfinish = () => motions.delete(surface)
+  }
+  // Where every surface was drawn before a drop changed the layout.
+  let landing: Map<HTMLElement, DOMRect> | null = null
+  const pressDrop = (event: PointerEvent, node: HTMLElement, button: HTMLElement) => {
+    const drop = dropOptions()!
+    const from = idOf(node)
+    const tiles = [...overlay!.children].filter(
+      (child): child is HTMLElement => child instanceof HTMLElement && child.dataset.atlasOverviewTarget !== undefined
+    )
+    const surface = surfaceOf(node)
+    const forward = root.dir === "rtl" ? -1 : 1
+    let active = false
+    let boxes: DOMRect[] = []
+    let zones: (readonly AtlasDropZone[])[] = []
+    let hit: { tile: HTMLElement; to: string; zone: AtlasDropZone } | null = null
+    let original: DOMRect | null = null
+    const lift = (moved: PointerEvent) => {
+      if (!surface || !original) return
+      // A carried surface is a small card under the pointer, whatever size its region has.
+      const size = Math.min(0.86, 240 / original.width, 180 / original.height)
+      const scale = (original.width / surface.offsetWidth) * size
+      surface.style.transform = `translate(${moved.clientX}px,${moved.clientY}px) translate(-50%,-50%) scale(${scale})`
+    }
+    const move = (moved: PointerEvent) => {
+      if (!active) {
+        if (Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) < 5) return
+        active = true
+        dragged = true
+        boxes = tiles.map((tile) => tile.getBoundingClientRect())
+        zones = tiles.map((tile) => (tile === button ? [] : drop.zones(from, tile.dataset.atlasOverviewTarget!)))
+        overlay!.dataset.atlasDragFrom = from
+        tiles.forEach((tile, index) => {
+          tile.dataset.atlasDestination = tile === button ? "source" : zones[index].join(" ") || "none"
+        })
+        if (surface) {
+          original = surface.getBoundingClientRect()
+          node.dataset.atlasDragSource = ""
+          surface.style.setProperty("--atlas-lifted-width", `${surface.offsetWidth}px`)
+          surface.style.setProperty("--atlas-lifted-height", `${surface.offsetHeight}px`)
+          surface.dataset.atlasLifted = ""
+          // The top layer: above the scaled track and its hit overlay, with the live content still mounted.
+          surface.popover = "manual"
+          surface.showPopover()
+        }
+      }
+      lift(moved)
+      const index = boxes.findIndex(
+        (box) =>
+          moved.clientX >= box.left &&
+          moved.clientX < box.right &&
+          moved.clientY >= box.top &&
+          moved.clientY < box.bottom
+      )
+      const offered = index < 0 ? [] : zones[index]
+      const along = index < 0 ? 0 : (moved.clientX - boxes[index].left) / boxes[index].width
+      const part = forward > 0 ? along : 1 - along
+      // The outer thirds join a side; the middle stays free for trading places.
+      const zone =
+        part < 1 / 3 && offered.includes("start")
+          ? "start"
+          : part > 2 / 3 && offered.includes("end")
+            ? "end"
+            : offered.includes("swap")
+              ? "swap"
+              : null
+      hit = zone ? { tile: tiles[index], to: tiles[index].dataset.atlasOverviewTarget!, zone } : null
+      for (const tile of tiles) {
+        if (hit?.tile === tile) {
+          tile.dataset.atlasDropZone = hit.zone
+          tile.dataset.atlasDropLabel = drop.label?.(hit.zone) ?? ""
+        } else {
+          delete tile.dataset.atlasDropZone
+          delete tile.dataset.atlasDropLabel
+        }
+      }
+    }
+    const end = (commit: boolean) => {
+      drag = null
+      button.removeEventListener("pointermove", move)
+      button.removeEventListener("pointerup", up)
+      button.removeEventListener("pointercancel", cancel)
+      if (button.hasPointerCapture(event.pointerId)) button.releasePointerCapture(event.pointerId)
+      const accepted = commit && active ? hit : null
+      const carried = surface && active ? surface.getBoundingClientRect() : null
+      if (accepted && !reduced()) {
+        landing = new Map()
+        for (const other of elements()) {
+          const plate = surfaceOf(other)
+          if (plate) landing.set(plate, plate === surface ? carried! : plate.getBoundingClientRect())
+        }
+      }
+      delete overlay?.dataset.atlasDragFrom
+      for (const tile of tiles) {
+        delete tile.dataset.atlasDestination
+        delete tile.dataset.atlasDropZone
+        delete tile.dataset.atlasDropLabel
+      }
+      if (surface && active) {
+        delete node.dataset.atlasDragSource
+        delete surface.dataset.atlasLifted
+        if (surface.matches(":popover-open")) surface.hidePopover()
+        surface.removeAttribute("popover")
+        surface.style.removeProperty("--atlas-lifted-width")
+        surface.style.removeProperty("--atlas-lifted-height")
+        surface.style.removeProperty("transform")
+        if (!accepted && carried) settle(surface, carried)
+      }
+      if (accepted) drop.onDrop({ from, to: accepted.to, zone: accepted.zone })
+      schedule()
+    }
+    const up = () => end(true)
+    const cancel = () => end(false)
+    drag = cancel
+    button.setPointerCapture(event.pointerId)
+    button.addEventListener("pointermove", move)
+    button.addEventListener("pointerup", up)
+    button.addEventListener("pointercancel", cancel)
+  }
   const press = (event: PointerEvent, node: HTMLElement, button: HTMLElement) => {
     dragged = false
     if (event.button !== 0 || !event.isPrimary || drag) return
+    if (dropOptions()) return pressDrop(event, node, button)
     const run = runOf(node)
     if (run.length < 2) return
     const from = run.indexOf(node)
@@ -126,7 +296,7 @@ export function createOverview(controller: AtlasController, options: () => boole
         dragged = true
         button.dataset.atlasDragging = ""
         run[from].style.zIndex = "1"
-        if (!root.ownerDocument.defaultView!.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        if (!reduced())
           run.forEach((item, index) => {
             if (index === from) return
             item.style.transition = "translate 180ms ease"
@@ -205,7 +375,7 @@ export function createOverview(controller: AtlasController, options: () => boole
         const id = idOf(node)
         return {
           id,
-          movable: runOf(node).length > 1,
+          movable: offers(node) || runOf(node).length > 1,
           width: node.offsetWidth * scale,
           label:
             typeof config === "object"
@@ -235,7 +405,7 @@ export function createOverview(controller: AtlasController, options: () => boole
           if (state!.regions[index].movable) {
             button.dataset.atlasMovable = ""
             button.onpointerdown = (event) => press(event, node, button)
-            button.onkeydown = (event) => nudge(event, node)
+            if (!dropOptions()) button.onkeydown = (event) => nudge(event, node)
           }
           return button
         })
@@ -245,6 +415,9 @@ export function createOverview(controller: AtlasController, options: () => boole
           .find((button) => button.dataset.atlasOverviewTarget === focused)
           ?.focus({ preventScroll: true })
     }
+    const before = landing
+    landing = null
+    before?.forEach((from, surface) => settle(surface, from))
     notify()
   }
   const schedule = () => {

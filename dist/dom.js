@@ -4,7 +4,7 @@ import {
   createAtlas2,
   observeTrackpad2,
   connectTrackpad2
-} from "./chunk-kqyabxp1.js";
+} from "./chunk-2ets1htz.js";
 import"./chunk-38rw0hwj.js";
 export {
   connectTrackpad2 as connectTrackpad,

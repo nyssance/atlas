@@ -527,10 +527,152 @@ function createOverview(controller, options) {
   };
   let drag = null;
   let dragged = false;
+  const reduced = () => root.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const dropOptions = () => {
+    const config = options();
+    if (typeof config !== "object" || !config.drop)
+      return null;
+    if (config.reorder)
+      throw new Error("Atlas overview takes either reorder or drop");
+    return config.drop;
+  };
+  const offers = (node) => {
+    const drop = dropOptions();
+    const id = idOf(node);
+    return !!drop && !!id && elements().some((other) => other !== node && drop.zones(id, idOf(other)).length > 0);
+  };
+  const surfaceOf = (node) => node.querySelector(":scope > [data-atlas-surface]");
+  const motions = new WeakMap;
+  const settle = (surface, from) => {
+    motions.get(surface)?.cancel();
+    if (!surface.isConnected || !surface.offsetWidth || reduced())
+      return;
+    const to = surface.getBoundingClientRect();
+    if (to.width < 1 || to.height < 1)
+      return;
+    const scale = to.width / surface.offsetWidth;
+    const dx = (from.left + from.width / 2 - to.left - to.width / 2) / scale;
+    const dy = (from.top + from.height / 2 - to.top - to.height / 2) / scale;
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(from.width - to.width) < 1)
+      return;
+    const animation = surface.animate([
+      { transform: `translate(${dx}px,${dy}px) scale(${from.width / to.width},${from.height / to.height})` },
+      { transform: "none" }
+    ], { duration: 240, easing: "cubic-bezier(.2,.75,.25,1)" });
+    motions.set(surface, animation);
+    animation.onfinish = () => motions.delete(surface);
+  };
+  let landing = null;
+  const pressDrop = (event, node, button) => {
+    const drop = dropOptions();
+    const from = idOf(node);
+    const tiles = [...overlay.children].filter((child) => child instanceof HTMLElement && child.dataset.atlasOverviewTarget !== undefined);
+    const surface = surfaceOf(node);
+    const forward = root.dir === "rtl" ? -1 : 1;
+    let active = false;
+    let boxes = [];
+    let zones = [];
+    let hit = null;
+    let original = null;
+    const lift = (moved) => {
+      if (!surface || !original)
+        return;
+      const size = Math.min(0.86, 240 / original.width, 180 / original.height);
+      const scale = original.width / surface.offsetWidth * size;
+      surface.style.transform = `translate(${moved.clientX}px,${moved.clientY}px) translate(-50%,-50%) scale(${scale})`;
+    };
+    const move = (moved) => {
+      if (!active) {
+        if (Math.hypot(moved.clientX - event.clientX, moved.clientY - event.clientY) < 5)
+          return;
+        active = true;
+        dragged = true;
+        boxes = tiles.map((tile) => tile.getBoundingClientRect());
+        zones = tiles.map((tile) => tile === button ? [] : drop.zones(from, tile.dataset.atlasOverviewTarget));
+        overlay.dataset.atlasDragFrom = from;
+        tiles.forEach((tile, index) => {
+          tile.dataset.atlasDestination = tile === button ? "source" : zones[index].join(" ") || "none";
+        });
+        if (surface) {
+          original = surface.getBoundingClientRect();
+          node.dataset.atlasDragSource = "";
+          surface.style.setProperty("--atlas-lifted-width", `${surface.offsetWidth}px`);
+          surface.style.setProperty("--atlas-lifted-height", `${surface.offsetHeight}px`);
+          surface.dataset.atlasLifted = "";
+          surface.popover = "manual";
+          surface.showPopover();
+        }
+      }
+      lift(moved);
+      const index = boxes.findIndex((box) => moved.clientX >= box.left && moved.clientX < box.right && moved.clientY >= box.top && moved.clientY < box.bottom);
+      const offered = index < 0 ? [] : zones[index];
+      const along = index < 0 ? 0 : (moved.clientX - boxes[index].left) / boxes[index].width;
+      const part = forward > 0 ? along : 1 - along;
+      const zone = part < 1 / 3 && offered.includes("start") ? "start" : part > 2 / 3 && offered.includes("end") ? "end" : offered.includes("swap") ? "swap" : null;
+      hit = zone ? { tile: tiles[index], to: tiles[index].dataset.atlasOverviewTarget, zone } : null;
+      for (const tile of tiles) {
+        if (hit?.tile === tile) {
+          tile.dataset.atlasDropZone = hit.zone;
+          tile.dataset.atlasDropLabel = drop.label?.(hit.zone) ?? "";
+        } else {
+          delete tile.dataset.atlasDropZone;
+          delete tile.dataset.atlasDropLabel;
+        }
+      }
+    };
+    const end = (commit) => {
+      drag = null;
+      button.removeEventListener("pointermove", move);
+      button.removeEventListener("pointerup", up);
+      button.removeEventListener("pointercancel", cancel);
+      if (button.hasPointerCapture(event.pointerId))
+        button.releasePointerCapture(event.pointerId);
+      const accepted = commit && active ? hit : null;
+      const carried = surface && active ? surface.getBoundingClientRect() : null;
+      if (accepted && !reduced()) {
+        landing = new Map;
+        for (const other of elements()) {
+          const plate = surfaceOf(other);
+          if (plate)
+            landing.set(plate, plate === surface ? carried : plate.getBoundingClientRect());
+        }
+      }
+      delete overlay?.dataset.atlasDragFrom;
+      for (const tile of tiles) {
+        delete tile.dataset.atlasDestination;
+        delete tile.dataset.atlasDropZone;
+        delete tile.dataset.atlasDropLabel;
+      }
+      if (surface && active) {
+        delete node.dataset.atlasDragSource;
+        delete surface.dataset.atlasLifted;
+        if (surface.matches(":popover-open"))
+          surface.hidePopover();
+        surface.removeAttribute("popover");
+        surface.style.removeProperty("--atlas-lifted-width");
+        surface.style.removeProperty("--atlas-lifted-height");
+        surface.style.removeProperty("transform");
+        if (!accepted && carried)
+          settle(surface, carried);
+      }
+      if (accepted)
+        drop.onDrop({ from, to: accepted.to, zone: accepted.zone });
+      schedule();
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    drag = cancel;
+    button.setPointerCapture(event.pointerId);
+    button.addEventListener("pointermove", move);
+    button.addEventListener("pointerup", up);
+    button.addEventListener("pointercancel", cancel);
+  };
   const press = (event, node, button) => {
     dragged = false;
     if (event.button !== 0 || !event.isPrimary || drag)
       return;
+    if (dropOptions())
+      return pressDrop(event, node, button);
     const run = runOf(node);
     if (run.length < 2)
       return;
@@ -564,7 +706,7 @@ function createOverview(controller, options) {
         dragged = true;
         button.dataset.atlasDragging = "";
         run[from].style.zIndex = "1";
-        if (!root.ownerDocument.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        if (!reduced())
           run.forEach((item, index) => {
             if (index === from)
               return;
@@ -645,7 +787,7 @@ function createOverview(controller, options) {
         const id = idOf(node);
         return {
           id,
-          movable: runOf(node).length > 1,
+          movable: offers(node) || runOf(node).length > 1,
           width: node.offsetWidth * scale,
           label: typeof config === "object" ? config.regionLabel?.(id) ?? node.getAttribute("aria-label") ?? id : node.getAttribute("aria-label") ?? id
         };
@@ -671,13 +813,17 @@ function createOverview(controller, options) {
         if (state.regions[index].movable) {
           button.dataset.atlasMovable = "";
           button.onpointerdown = (event) => press(event, node, button);
-          button.onkeydown = (event) => nudge(event, node);
+          if (!dropOptions())
+            button.onkeydown = (event) => nudge(event, node);
         }
         return button;
       }));
       if (focused)
         [...overlay.querySelectorAll("button")].find((button) => button.dataset.atlasOverviewTarget === focused)?.focus({ preventScroll: true });
     }
+    const before = landing;
+    landing = null;
+    before?.forEach((from, surface) => settle(surface, from));
     notify();
   };
   const schedule = () => {

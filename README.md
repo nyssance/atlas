@@ -258,6 +258,17 @@ put. Escape cancels a drag. `controller.getOrder()` returns the region IDs in
 order, `controller.move(id, index)` places one outside the overview, and each
 entry of the overview state's `regions` reports `movable` for host-drawn thumbnails.
 
+Layouts a plain order does not describe use `overview.drop` instead of `reorder`:
+`zones(from, to)` returns what a thumbnail offers the dragged one, any of `"swap"`
+(trade places) and `"start"` / `"end"` (join that side, in layout direction), and
+`onDrop({ from, to, zone })` lets the host change its own layout. While a thumbnail
+is carried every tile shows what it offers through `data-atlas-destination`
+(`source`, `none`, or the zones), the zone under the pointer carries
+`data-atlas-drop-zone` and the text from `drop.label`, and the outer thirds of a
+tile select a side. The region's `data-atlas-surface` child is carried in the top
+layer with its content still mounted, and after the drop every surface animates to
+where it lands. Set `--atlas-drop-color` and `--atlas-drop-disabled` to restyle.
+
 Applications with business status bars can supply `pagination.container` (an
 element or a function returning one) to mount the default navigation in that bar.
 A completely custom renderer uses `pagination: false` and the controller's
