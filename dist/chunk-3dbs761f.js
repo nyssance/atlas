@@ -685,8 +685,8 @@ function attachPagination(controller, options, onLayout = () => {}) {
     const container = (typeof target === "function" ? target() : target) ?? controller.root;
     if (wrapper.parentElement !== container)
       container.append(wrapper);
-    const pages = paginationPages(controller.getGeometry());
-    const active = controller.getState().activeRegion;
+    const geometry = controller.getGeometry();
+    const pages = paginationPages(geometry);
     nav.hidden = pages.length <= 1;
     wrapper.hidden = nav.hidden;
     nav.setAttribute("aria-label", typeof config === "object" ? config.label ?? "Pages" : "Pages");
@@ -718,7 +718,7 @@ function attachPagination(controller, options, onLayout = () => {}) {
     }
     pages.forEach((page, index) => {
       const button = nav.children[index];
-      if (active && page.regions.includes(active))
+      if (page.snap === geometry.selected)
         button.setAttribute("aria-current", "page");
       else
         button.removeAttribute("aria-current");
