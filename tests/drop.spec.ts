@@ -9,6 +9,19 @@ declare global {
   }
 }
 
+// Entering the overview animates the footer inset, and the thumbnails are laid out again on every frame of it.
+async function settled(page: Page) {
+  await page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const read = () => JSON.stringify(window.atlas.root.getBoundingClientRect()) + window.atlas.track.clientHeight
+    for (let still = 0, last = ""; still < 6; await frame()) {
+      const next = read()
+      still = next === last ? still + 1 : 0
+      last = next
+    }
+  })
+}
+
 async function open(page: Page, direction: "ltr" | "rtl") {
   await page.goto("/")
   await expect(page.locator("html")).toHaveAttribute("data-ready", "dom")
@@ -48,12 +61,13 @@ async function open(page: Page, direction: "ltr" | "rtl") {
     window.atlas.overview.enter()
   }, direction)
   await expect(page.locator("[data-atlas-overview-overlay] button")).toHaveCount(5)
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await settled(page)
 }
 
 const tile = (page: Page, id: string) => page.locator(`[data-atlas-overview-target="${id}"]`)
 
 async function carry(page: Page, id: string, onto: string, along: number) {
+  await settled(page)
   const from = (await tile(page, id).boundingBox())!
   const to = (await tile(page, onto).boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
